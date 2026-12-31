@@ -151,7 +151,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
       {error && <p className="technical-error"><AlertCircle size={16}/>{error}. Réessaie dans un instant.</p>}
       {result && <>
         <div className="technical-summary"><span className="muted">LECTURE DE STRUCTURE</span><b>{result.trend}</b><p>{result.range}. Cette lecture décrit les dernières bougies et ne constitue pas une prévision.</p></div>
-        <div className={`pattern-validation pattern-${result.status.toLowerCase()}`}>
+        <div className={`pattern-validation pattern-${result.status.toLowerCase().replace(" ", "-")}`}>
           <div className="pattern-validation-head">
             <div><span className="muted">DÉTECTION DE FIGURE</span><b>{result.detected ? result.name : "Aucune cassure de range détectée"}</b></div>
             <strong>{result.status}</strong>
