@@ -75,6 +75,7 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
   const [message, setMessage] = useState("Chargement des bougies…");
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [, setViewportVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -140,6 +141,13 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
     chart.timeScale().fitContent();
     chartRef.current = chart;
     seriesRef.current = series;
+    // Recalcule les coordonnées SVG à chaque déplacement ou zoom du graphique.
+    const refreshOverlay = () => setViewportVersion(version => version + 1);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(refreshOverlay);
+    chart.timeScale().subscribeVisibleTimeRangeChange(refreshOverlay);
+    element.addEventListener("pointerup", refreshOverlay);
+    element.addEventListener("touchend", refreshOverlay);
+    element.addEventListener("wheel", refreshOverlay, { passive: true });
     const observer = new ResizeObserver(entries => {
       const rect = entries[0]?.contentRect;
       if (rect) {
@@ -151,6 +159,11 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
     setDimensions({ width: element.clientWidth, height: element.clientHeight });
     return () => {
       observer.disconnect();
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(refreshOverlay);
+      chart.timeScale().unsubscribeVisibleTimeRangeChange(refreshOverlay);
+      element.removeEventListener("pointerup", refreshOverlay);
+      element.removeEventListener("touchend", refreshOverlay);
+      element.removeEventListener("wheel", refreshOverlay);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -164,17 +177,18 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
   const eventY = overlay?.eventPrice !== null && overlay?.eventPrice !== undefined && seriesRef.current
     ? seriesRef.current.priceToCoordinate(overlay.eventPrice)
     : null;
-  const rangeVisible = priceY !== null && bottomY !== null && startX !== null;
+  const rangeVisible = priceY !== null && bottomY !== null;
+  const drawingStartX = startX === null ? 0 : Math.max(0, startX);
 
   return (
     <div className="market-chart-shell">
       <div ref={host} className="market-chart" aria-label={`Graphique en chandeliers ${symbol}, unité ${interval}`} />
       {rangeVisible && dimensions.width > 0 && (
         <svg className="chart-drawings" width={dimensions.width} height={dimensions.height} aria-hidden="true">
-          <rect x={startX!} y={Math.min(priceY!, bottomY!)} width={Math.max(0, dimensions.width - startX! - 58)} height={Math.abs(bottomY! - priceY!)} fill="#2563eb" fillOpacity="0.07" stroke="#2563eb" strokeDasharray="5 4" />
-          <line x1={startX!} x2={dimensions.width - 58} y1={priceY!} y2={priceY!} stroke="#d28b24" strokeWidth="1.5" />
+          <rect x={drawingStartX} y={Math.min(priceY!, bottomY!)} width={Math.max(0, dimensions.width - drawingStartX - 58)} height={Math.abs(bottomY! - priceY!)} fill="#2563eb" fillOpacity="0.07" stroke="#2563eb" strokeDasharray="5 4" />
+          <line x1={drawingStartX} x2={dimensions.width - 58} y1={priceY!} y2={priceY!} stroke="#d28b24" strokeWidth="1.5" />
           <line x1={startX!} x2={dimensions.width - 58} y1={bottomY!} y2={bottomY!} stroke="#2563eb" strokeWidth="1.5" />
-          <text x={startX! + 6} y={Math.max(13, priceY! - 7)} fill="#a66a12" fontSize="10">Résistance</text>
+          <text x={drawingStartX + 6} y={Math.max(13, priceY! - 7)} fill="#a66a12" fontSize="10">Résistance</text>
           <text x={startX! + 6} y={Math.min(dimensions.height - 8, bottomY! + 14)} fill="#2563eb" fontSize="10">Support</text>
           {eventX !== null && eventY !== null && (
             <>
