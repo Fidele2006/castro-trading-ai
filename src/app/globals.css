@@ -41,3 +41,25 @@
 .analysis-chart-full .market-chart-shell{height:clamp(440px,62vh,680px);min-height:440px}
 .analysis-chart-full .market-chart{min-height:440px}
 @media(max-width:600px){.market-chart-shell{min-height:300px}.market-chart{min-height:300px}.analysis-chart-full .market-chart-shell{height:430px;min-height:400px}.analysis-chart-full .market-chart{min-height:400px}.chart-range-caption{gap:6px;font-size:8px}}
+
+/* Confluence multi-timeframe facultative */
+.confluence-panel{padding:20px}
+.confluence-panel .panel-head h3{display:flex;align-items:center;gap:8px}
+.confluence-toggle,.confluence-refresh{border:1px solid var(--line);background:#fff;color:#52637a;border-radius:8px;padding:8px 12px;font-size:11px;font-weight:600;cursor:pointer}
+.confluence-toggle.active{background:#edf4ff;border-color:#cbdcff;color:#2457a6}
+.confluence-intro{font-size:11px;line-height:1.55;color:#718096;margin:10px 0 14px}
+.confluence-summary{background:#f5f8ff;border:1px solid #e5edff;border-radius:9px;padding:13px 15px;margin-bottom:12px}
+.confluence-summary>b,.confluence-summary small{display:block}
+.confluence-summary>b{font:700 14px Manrope;margin:6px 0}
+.confluence-summary small{font-size:10px;color:#718096;line-height:1.5}
+.confluence-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.confluence-item{border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0}
+.confluence-item>div{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.confluence-item>div b{font:700 13px Manrope}
+.confluence-item>div small{font-size:9px;color:#8491a3;text-align:right}
+.confluence-item>span{display:inline-block;margin:10px 0 5px;font-size:11px;font-weight:700}
+.confluence-item p{font-size:10px;color:#718096;margin:0}
+.trend-up{color:#14825f}.trend-down{color:#b44c48}.trend-flat{color:#718096}
+.confluence-state{font-size:11px;color:#718096;padding:8px 0}.confluence-state.error{color:#a43c39}
+.confluence-refresh{display:flex;align-items:center;gap:6px;margin-top:12px}
+@media(max-width:600px){.confluence-panel{padding:13px}.confluence-grid{grid-template-columns:1fr}.confluence-item>div{align-items:flex-start;flex-direction:column}.confluence-item>div small{text-align:left}}
