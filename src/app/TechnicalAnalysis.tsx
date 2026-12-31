@@ -74,14 +74,62 @@ function calculate(candles: Candle[]): PatternCheck {
   const atr = recentTR.reduce((sum, value) => sum + value, 0) / Math.max(1, recentTR.length);
   const atrPrevious = previousTR.length ? previousTR.reduce((sum, value) => sum + value, 0) / previousTR.length : 0;
 
-  // Range calculé sur les 20 bougies clôturées précédant la bougie de cassure.
+  // Détection pédagogique des doubles sommets / doubles creux sur les 100 dernières bougies.
+  // Les deux pivots doivent être proches, espacés et suivis d'une clôture qui franchit la ligne de cou.
+  const windowStart = Math.max(0, candles.length - 100);
+  const windowCandles = candles.slice(windowStart);
+  const pivotHighs: number[] = [];
+  const pivotLows: number[] = [];
+  for (let i = 2; i < windowCandles.length - 2; i++) {
+    const current = windowCandles[i];
+    if ([1, 2].every(offset => current.high > windowCandles[i - offset].high && current.high >= windowCandles[i + offset].high)) pivotHighs.push(i);
+    if ([1, 2].every(offset => current.low < windowCandles[i - offset].low && current.low <= windowCandles[i + offset].low)) pivotLows.push(i);
+  }
+
+  let chartPattern: { name: string; direction: "haussière" | "baissière" } | null = null;
+  const similarityLimit = Math.max(atr * 0.6, last.close * 0.0015);
+  const previousClose = candles.at(-2)?.close ?? last.close;
+
+  for (let a = pivotHighs.length - 1; a >= 0 && !chartPattern; a--) {
+    const first = pivotHighs[a];
+    for (let b = pivotHighs.length - 1; b > a; b--) {
+      const second = pivotHighs[b];
+      const gap = second - first;
+      if (gap < 8 || gap > 60) continue;
+      const firstHigh = windowCandles[first].high;
+      const secondHigh = windowCandles[second].high;
+      if (Math.abs(firstHigh - secondHigh) > similarityLimit) continue;
+      const neckline = Math.min(...windowCandles.slice(first + 1, second).map(c => c.low));
+      const brokeNeckline = last.close < neckline && previousClose >= neckline;
+      if (brokeNeckline) { chartPattern = { name: "Double sommet", direction: "baissière" }; break; }
+    }
+  }
+
+  for (let a = pivotLows.length - 1; a >= 0 && !chartPattern; a--) {
+    const first = pivotLows[a];
+    for (let b = pivotLows.length - 1; b > a; b--) {
+      const second = pivotLows[b];
+      const gap = second - first;
+      if (gap < 8 || gap > 60) continue;
+      const firstLow = windowCandles[first].low;
+      const secondLow = windowCandles[second].low;
+      if (Math.abs(firstLow - secondLow) > similarityLimit) continue;
+      const neckline = Math.max(...windowCandles.slice(first + 1, second).map(c => c.high));
+      const brokeNeckline = last.close > neckline && previousClose <= neckline;
+      if (brokeNeckline) { chartPattern = { name: "Double creux", direction: "haussière" }; break; }
+    }
+  }
+
+  // La cassure de range reste disponible si aucun double sommet / creux n'est confirmé.
   const priorRange = candles.slice(-21, -1);
   const rangeHigh = Math.max(...priorRange.map(c => c.high));
   const rangeLow = Math.min(...priorRange.map(c => c.low));
   const bullishBreakout = priorRange.length === 20 && last.close > rangeHigh;
   const bearishBreakout = priorRange.length === 20 && last.close < rangeLow;
-  const detected = bullishBreakout || bearishBreakout;
-  const direction = bullishBreakout ? "haussière" : bearishBreakout ? "baissière" : null;
+  const rangeBreakout = bullishBreakout || bearishBreakout;
+  const detected = Boolean(chartPattern) || rangeBreakout;
+  const direction = chartPattern?.direction ?? (bullishBreakout ? "haussière" : bearishBreakout ? "baissière" : null);
+  const patternName = chartPattern?.name ?? "Cassure de range (20 bougies)";
 
   const macd = macdLine.at(-1) ?? 0;
   const macdSignal = signal.at(-1) ?? 0;
@@ -107,7 +155,7 @@ function calculate(candles: Candle[]): PatternCheck {
   const resistance = Math.max(...recent.map(c => c.high));
   const range = atr > 0 && (rangeHigh - rangeLow) <= atr * 5 ? "Amplitude récente relativement resserrée" : "Amplitude récente plus étendue";
 
-  return { detected, direction, name: "Cassure de range (20 bougies)", status, confirmations, price: last.close, ema20, ema50, ema200, rsiValue, macd, macdSignal, atr, atrPrevious, support, resistance, trend, range };
+  return { detected, direction, name: patternName, status, confirmations, price: last.close, ema20, ema50, ema200, rsiValue, macd, macdSignal, atr, atrPrevious, support, resistance, trend, range };
 }
 
 function fmt(value: number | null) {
@@ -153,7 +201,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
         <div className="technical-summary"><span className="muted">LECTURE DE STRUCTURE</span><b>{result.trend}</b><p>{result.range}. Cette lecture décrit les dernières bougies et ne constitue pas une prévision.</p></div>
         <div className={`pattern-validation pattern-${result.status.toLowerCase().replace(" ", "-")}`}>
           <div className="pattern-validation-head">
-            <div><span className="muted">DÉTECTION DE FIGURE</span><b>{result.detected ? result.name : "Aucune cassure de range détectée"}</b></div>
+            <div><span className="muted">DÉTECTION DE FIGURE</span><b>{result.detected ? result.name : "Aucune figure confirmée"}</b></div>
             <strong>{result.status}</strong>
           </div>
           {result.detected ? <>
@@ -166,7 +214,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
               </div>)}
             </div>
             <p className="pattern-rule">Règle stricte : un seul critère contradictoire suffit à invalider la configuration.</p>
-          </> : <p className="pattern-direction">Le moteur attend une clôture au-dessus ou en dessous du range des 20 bougies précédentes.</p>}
+          </> : <p className="pattern-direction">Le moteur attend une figure confirmée et, pour les doubles sommets / creux, une cassure de la ligne de cou.</p>}
         </div>
         <div className="technical-grid">
           <div className="technical-metric"><span>Dernier cours</span><b>{fmt(result.price)}</b></div>
