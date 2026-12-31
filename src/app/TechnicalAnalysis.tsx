@@ -47,7 +47,6 @@ type PatternCheck = {
   macdSignal: number;
   emaValues: Array<{ period: number; value: number }>;
   emaStructure: string;
-  emaStructure: string;
   support: number;
   resistance: number;
   range: string;
@@ -64,16 +63,10 @@ function calculate(candles: Candle[], interval: string): PatternCheck {
   const emaPeriods: Record<string, number[]> = { "5m": [9,20,50,100,200], "15m": [10,21,50,100,200], "1h": [20,50,100,200,400], "4h": [21,55,100,200,400] };
   const selectedEmaPeriods = emaPeriods[interval] ?? emaPeriods["15m"];
   const emaValues = selectedEmaPeriods.map(period => ({ period, value: ema(closes, period).at(-1) ?? closes.at(-1) ?? 0 }));
-  const [fastPeriod, , slowPeriod] = selectedEmaPeriods;
   const fast = ema(closes, 12), slow = ema(closes, 26);
   const macdLine = fast.map((value, i) => value - slow[i]);
   const signal = ema(macdLine, 9);
   const last = candles[candles.length - 1];
-  const ema12 = emaValues[0]?.value ?? last.close;
-  const ema20 = emaValues[1]?.value ?? last.close;
-  const ema26 = emaValues[2]?.value ?? last.close;
-  const ema50 = emaValues[3]?.value ?? last.close;
-  const ema200 = emaValues[4]?.value ?? last.close;
   const rsiValue = rsi(closes);
   const tr = candles.slice(1).map((c, i) => Math.max(c.high - c.low, Math.abs(c.high - candles[i].close), Math.abs(c.low - candles[i].close)));
   const recentTR = tr.slice(-14);
