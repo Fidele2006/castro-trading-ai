@@ -56,6 +56,10 @@ type PatternCheck = {
   range: string;
 };
 
+function rangeHighSafe(candles: Candle[]): number {
+  return Math.max(...candles.map(c => c.high));
+}
+
 function calculate(candles: Candle[]): PatternCheck {
   const closes = candles.map(c => c.close);
   const fast = ema(closes, 12), slow = ema(closes, 26);
@@ -118,6 +122,65 @@ function calculate(candles: Candle[]): PatternCheck {
       const brokeNeckline = last.close > neckline && previousClose <= neckline;
       if (brokeNeckline) { chartPattern = { name: "Double creux", direction: "haussière" }; break; }
     }
+  }
+
+  // Détection pédagogique de l'épaule-tête-épaule et de sa version inversée.
+  if (!chartPattern) {
+    for (let i = pivotHighs.length - 3; i >= 0 && !chartPattern; i--) {
+      const left = pivotHighs[i], head = pivotHighs[i + 1], right = pivotHighs[i + 2];
+      if (head - left < 4 || right - head < 4 || right - left > 70) continue;
+      const lh = windowCandles[left].high, hh = windowCandles[head].high, rh = windowCandles[right].high;
+      const shouldersClose = Math.abs(lh - rh) <= Math.max(atr, last.close * 0.003);
+      if (hh > Math.max(lh, rh) + atr * 0.5 && shouldersClose) {
+        const neckline = (Math.min(...windowCandles.slice(left + 1, head).map(c => c.low)) + Math.min(...windowCandles.slice(head + 1, right).map(c => c.low))) / 2;
+        if (last.close < neckline && previousClose >= neckline) chartPattern = { name: "Épaule-tête-épaule", direction: "baissière" };
+      }
+    }
+  }
+  if (!chartPattern) {
+    for (let i = pivotLows.length - 3; i >= 0 && !chartPattern; i--) {
+      const left = pivotLows[i], head = pivotLows[i + 1], right = pivotLows[i + 2];
+      if (head - left < 4 || right - head < 4 || right - left > 70) continue;
+      const ll = windowCandles[left].low, hl = windowCandles[head].low, rl = windowCandles[right].low;
+      const shouldersClose = Math.abs(ll - rl) <= Math.max(atr, last.close * 0.003);
+      if (hl < Math.min(ll, rl) - atr * 0.5 && shouldersClose) {
+        const neckline = (Math.max(...windowCandles.slice(left + 1, head).map(c => c.high)) + Math.max(...windowCandles.slice(head + 1, right).map(c => c.high))) / 2;
+        if (last.close > neckline && previousClose <= neckline) chartPattern = { name: "Épaule-tête-épaule inversée", direction: "haussière" };
+      }
+    }
+  }
+
+  // Triangles : convergence approximative des pivots récents, puis clôture hors de la zone.
+  if (!chartPattern && pivotHighs.length >= 3 && pivotLows.length >= 3) {
+    const highs = pivotHighs.slice(-4), lows = pivotLows.slice(-4);
+    const slope = (indices: number[], field: "high" | "low") => {
+      const first = indices[0], lastIndex = indices[indices.length - 1];
+      return (windowCandles[lastIndex][field] - windowCandles[first][field]) / Math.max(1, lastIndex - first);
+    };
+    const highSlope = slope(highs, "high"), lowSlope = slope(lows, "low");
+    const highNow = windowCandles[highs[highs.length - 1]].high + highSlope * (windowCandles.length - 1 - highs[highs.length - 1]);
+    const lowNow = windowCandles[lows[lows.length - 1]].low + lowSlope * (windowCandles.length - 1 - lows[lows.length - 1]);
+    const converging = highSlope < 0 && lowSlope > 0 && highNow > lowNow && highNow - lowNow < (rangeHighSafe(windowCandles) * 0.08);
+    if (converging && last.close > highNow && previousClose <= highNow) chartPattern = { name: "Triangle symétrique · sortie haute", direction: "haussière" };
+    else if (converging && last.close < lowNow && previousClose >= lowNow) chartPattern = { name: "Triangle symétrique · sortie basse", direction: "baissière" };
+    else if (Math.abs(highSlope) < atr * 0.015 && lowSlope > 0 && last.close > highNow && previousClose <= highNow) chartPattern = { name: "Triangle ascendant", direction: "haussière" };
+    else if (highSlope < 0 && Math.abs(lowSlope) < atr * 0.015 && last.close < lowNow && previousClose >= lowNow) chartPattern = { name: "Triangle descendant", direction: "baissière" };
+  }
+
+  // Drapeau / fanion : impulsion préalable, consolidation courte et sortie de la zone.
+  if (!chartPattern && candles.length >= 40) {
+    const impulse = candles.slice(-30, -15);
+    const pause = candles.slice(-15, -1);
+    const impulseMove = impulse[impulse.length - 1].close - impulse[0].open;
+    const pauseHigh = Math.max(...pause.map(c => c.high));
+    const pauseLow = Math.min(...pause.map(c => c.low));
+    const pauseRange = pauseHigh - pauseLow;
+    const impulseSize = Math.abs(impulseMove);
+    const compactPause = impulseSize > atr * 3 && pauseRange < impulseSize * 0.65;
+    const bullishFlag = impulseMove > 0 && last.close > pauseHigh && previousClose <= pauseHigh;
+    const bearishFlag = impulseMove < 0 && last.close < pauseLow && previousClose >= pauseLow;
+    if (compactPause && bullishFlag) chartPattern = { name: "Drapeau / fanion haussier", direction: "haussière" };
+    else if (compactPause && bearishFlag) chartPattern = { name: "Drapeau / fanion baissier", direction: "baissière" };
   }
 
   // La cassure de range reste disponible si aucun double sommet / creux n'est confirmé.
