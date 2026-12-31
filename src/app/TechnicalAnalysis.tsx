@@ -77,9 +77,7 @@ function calculate(candles: Candle[]): PatternCheck {
   const rsiValue = rsi(closes);
   const tr = candles.slice(1).map((c, i) => Math.max(c.high - c.low, Math.abs(c.high - candles[i].close), Math.abs(c.low - candles[i].close)));
   const recentTR = tr.slice(-14);
-  const previousTR = tr.slice(-28, -14);
   const atr = recentTR.reduce((sum, value) => sum + value, 0) / Math.max(1, recentTR.length);
-  const atrPrevious = previousTR.length ? previousTR.reduce((sum, value) => sum + value, 0) / previousTR.length : 0;
 
   // Détection pédagogique des doubles sommets / doubles creux sur les 100 dernières bougies.
   // Les deux pivots doivent être proches, espacés et suivis d'une clôture qui franchit la ligne de cou.
