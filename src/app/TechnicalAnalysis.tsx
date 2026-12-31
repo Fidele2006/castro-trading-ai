@@ -34,28 +34,80 @@ function rsi(values: number[], period = 14): number | null {
   return 100 - 100 / (1 + avgGain / avgLoss);
 }
 
-function calculate(candles: Candle[]) {
+type Confirmation = { label: string; ok: boolean; detail: string };
+type PatternCheck = {
+  detected: boolean;
+  direction: "haussière" | "baissière" | null;
+  name: string;
+  status: "VALIDÉE" | "INVALIDÉE" | "EN ATTENTE";
+  confirmations: Confirmation[];
+  trend: string;
+  price: number;
+  rsiValue: number | null;
+  macd: number;
+  macdSignal: number;
+  atr: number;
+  atrPrevious: number;
+  ema20: number;
+  ema50: number;
+  ema200: number;
+  support: number;
+  resistance: number;
+  range: string;
+};
+
+function calculate(candles: Candle[]): PatternCheck {
   const closes = candles.map(c => c.close);
   const fast = ema(closes, 12), slow = ema(closes, 26);
   const macdLine = fast.map((value, i) => value - slow[i]);
   const signal = ema(macdLine, 9);
   const last = candles[candles.length - 1];
-  const ema20 = ema(closes, 20).at(-1) ?? last.close;
-  const ema50 = ema(closes, 50).at(-1) ?? last.close;
+  const ema20Series = ema(closes, 20);
+  const ema50Series = ema(closes, 50);
+  const ema20 = ema20Series.at(-1) ?? last.close;
+  const ema50 = ema50Series.at(-1) ?? last.close;
   const ema200 = ema(closes, 200).at(-1) ?? last.close;
   const rsiValue = rsi(closes);
   const tr = candles.slice(1).map((c, i) => Math.max(c.high - c.low, Math.abs(c.high - candles[i].close), Math.abs(c.low - candles[i].close)));
-  const atr = tr.slice(-14).reduce((sum, value) => sum + value, 0) / Math.min(14, tr.slice(-14).length);
+  const recentTR = tr.slice(-14);
+  const previousTR = tr.slice(-28, -14);
+  const atr = recentTR.reduce((sum, value) => sum + value, 0) / Math.max(1, recentTR.length);
+  const atrPrevious = previousTR.length ? previousTR.reduce((sum, value) => sum + value, 0) / previousTR.length : 0;
+
+  // Range calculé sur les 20 bougies clôturées précédant la bougie de cassure.
+  const priorRange = candles.slice(-21, -1);
+  const rangeHigh = Math.max(...priorRange.map(c => c.high));
+  const rangeLow = Math.min(...priorRange.map(c => c.low));
+  const bullishBreakout = priorRange.length === 20 && last.close > rangeHigh;
+  const bearishBreakout = priorRange.length === 20 && last.close < rangeLow;
+  const detected = bullishBreakout || bearishBreakout;
+  const direction = bullishBreakout ? "haussière" : bearishBreakout ? "baissière" : null;
+
+  const macd = macdLine.at(-1) ?? 0;
+  const macdSignal = signal.at(-1) ?? 0;
+  const histogram = macd - macdSignal;
+  const trendUp = last.close > ema20 && ema20 > ema50;
+  const trendDown = last.close < ema20 && ema20 < ema50;
+  const trend = trendUp ? "Structure orientée à la hausse" : trendDown ? "Structure orientée à la baisse" : "Structure mixte ou latérale";
+  const body = Math.abs(last.close - last.open);
+  const atrCompatible = atrPrevious > 0 && atr >= atrPrevious && body >= atr * 0.5;
+  const rsiCompatible = direction === "haussière" ? rsiValue !== null && rsiValue > 50 : direction === "baissière" ? rsiValue !== null && rsiValue < 50 : false;
+  const macdCompatible = direction === "haussière" ? macd > macdSignal && histogram > 0 : direction === "baissière" ? macd < macdSignal && histogram < 0 : false;
+  const trendCompatible = direction === "haussière" ? trendUp : direction === "baissière" ? trendDown : false;
+
+  const confirmations: Confirmation[] = direction ? [
+    { label: "RSI (14)", ok: rsiCompatible, detail: rsiValue === null ? "Données insuffisantes" : `RSI à ${rsiValue.toFixed(2)} · seuil directionnel 50` },
+    { label: "MACD", ok: macdCompatible, detail: `MACD ${fmt(macd)} · signal ${fmt(macdSignal)}` },
+    { label: "ATR (14)", ok: atrCompatible, detail: atrPrevious > 0 ? `ATR actuel ${fmt(atr)} · précédent ${fmt(atrPrevious)} · expansion et bougie suffisamment ample requises` : "Historique ATR insuffisant" },
+    { label: "Tendance", ok: trendCompatible, detail: trend }
+  ] : [];
+  const status = !detected ? "EN ATTENTE" : confirmations.every(item => item.ok) ? "VALIDÉE" : "INVALIDÉE";
   const recent = candles.slice(-60);
   const support = Math.min(...recent.map(c => c.low));
   const resistance = Math.max(...recent.map(c => c.high));
-  const rangeCandles = candles.slice(-20);
-  const rangeLow = Math.min(...rangeCandles.map(c => c.low));
-  const rangeHigh = Math.max(...rangeCandles.map(c => c.high));
-  const rangeWidth = rangeHigh - rangeLow;
-  const trend = last.close > ema20 && ema20 > ema50 ? "Structure orientée à la hausse" : last.close < ema20 && ema20 < ema50 ? "Structure orientée à la baisse" : "Structure mixte ou latérale";
-  const range = atr > 0 && rangeWidth <= atr * 5 ? "Amplitude récente relativement resserrée" : "Amplitude récente plus étendue";
-  return { price: last.close, ema20, ema50, ema200, rsiValue, macd: macdLine.at(-1) ?? 0, macdSignal: signal.at(-1) ?? 0, atr, support, resistance, trend, range };
+  const range = atr > 0 && (rangeHigh - rangeLow) <= atr * 5 ? "Amplitude récente relativement resserrée" : "Amplitude récente plus étendue";
+
+  return { detected, direction, name: "Cassure de range (20 bougies)", status, confirmations, price: last.close, ema20, ema50, ema200, rsiValue, macd, macdSignal, atr, atrPrevious, support, resistance, trend, range };
 }
 
 function fmt(value: number | null) {
@@ -77,7 +129,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
         const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=200`);
         if (!response.ok) throw new Error("Données de chandeliers indisponibles");
         const rows = await response.json();
-        const candles: Candle[] = rows.map((row: (string | number)[]) => ({ time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) }));
+        const candles: Candle[] = rows.filter((row: (string | number)[]) => Number(row[6]) < Date.now()).map((row: (string | number)[]) => ({ time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) }));
         if (active && candles.length >= 50) setSnapshot({ candles, updatedAt: new Date() });
         else if (active) throw new Error("Historique insuffisant pour calculer les indicateurs");
       } catch (err) {
@@ -99,6 +151,23 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
       {error && <p className="technical-error"><AlertCircle size={16}/>{error}. Réessaie dans un instant.</p>}
       {result && <>
         <div className="technical-summary"><span className="muted">LECTURE DE STRUCTURE</span><b>{result.trend}</b><p>{result.range}. Cette lecture décrit les dernières bougies et ne constitue pas une prévision.</p></div>
+        <div className={`pattern-validation pattern-${result.status.toLowerCase()}`}>
+          <div className="pattern-validation-head">
+            <div><span className="muted">DÉTECTION DE FIGURE</span><b>{result.detected ? result.name : "Aucune cassure de range détectée"}</b></div>
+            <strong>{result.status}</strong>
+          </div>
+          {result.detected ? <>
+            <p className="pattern-direction">Cassure {result.direction} observée sur la dernière bougie clôturée.</p>
+            <div className="confirmation-list">
+              {result.confirmations.map(item => <div className="confirmation-row" key={item.label}>
+                <span className={item.ok ? "confirmation-dot is-ok" : "confirmation-dot is-fail"} />
+                <div><b>{item.label}</b><small>{item.detail}</small></div>
+                <strong>{item.ok ? "Cohérent" : "Contradiction"}</strong>
+              </div>)}
+            </div>
+            <p className="pattern-rule">Règle stricte : un seul critère contradictoire suffit à invalider la configuration.</p>
+          </> : <p className="pattern-direction">Le moteur attend une clôture au-dessus ou en dessous du range des 20 bougies précédentes.</p>}
+        </div>
         <div className="technical-grid">
           <div className="technical-metric"><span>Dernier cours</span><b>{fmt(result.price)}</b></div>
           <div className="technical-metric"><span>RSI (14)</span><b>{result.rsiValue?.toFixed(2) ?? "—"}</b><small>Momentum</small></div>
