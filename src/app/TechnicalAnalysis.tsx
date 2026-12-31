@@ -194,12 +194,23 @@ function calculate(candles: Candle[]): PatternCheck {
     else if (compactPause && bearishFlag) chartPattern = { name: "Drapeau / fanion baissier", direction: "baissière", level: pauseLow };
   }
 
-  // La cassure de range reste disponible si aucun double sommet / creux n'est confirmé.
-  const priorRange = candles.slice(-21, -1);
-  const rangeHigh = Math.max(...priorRange.map(c => c.high));
-  const rangeLow = Math.min(...priorRange.map(c => c.low));
-  const bullishBreakout = priorRange.length === 20 && last.close > rangeHigh;
-  const bearishBreakout = priorRange.length === 20 && last.close < rangeLow;
+  // Même méthode que le graphique : 20 bougies de consolidation puis 10 bougies d'observation.
+  const rangeBase = candles.slice(-30, -10);
+  const rangeLater = candles.slice(-10);
+  const rangeHigh = rangeBase.length ? Math.max(...rangeBase.map(c => c.high)) : 0;
+  const rangeLow = rangeBase.length ? Math.min(...rangeBase.map(c => c.low)) : 0;
+  const rangeHeight = rangeHigh - rangeLow;
+  const averageRangeCandle = rangeBase.reduce((sum, c) => sum + c.high - c.low, 0) / Math.max(1, rangeBase.length);
+  const rangeTolerance = Math.max(averageRangeCandle * 0.35, rangeHeight * 0.08);
+  const upperTests = rangeBase.filter(c => Math.abs(c.high - rangeHigh) <= rangeTolerance).length;
+  const lowerTests = rangeBase.filter(c => Math.abs(c.low - rangeLow) <= rangeTolerance).length;
+  const horizontalRange = rangeBase.length === 20
+    && Math.abs(rangeBase[19].high - rangeBase[0].high) <= rangeHeight * 0.35
+    && Math.abs(rangeBase[19].low - rangeBase[0].low) <= rangeHeight * 0.35;
+  const validRange = rangeHeight > 0 && upperTests >= 2 && lowerTests >= 2 && horizontalRange && rangeHeight >= averageRangeCandle * 2;
+  const firstRangeBreak = validRange ? rangeLater.find(c => c.close > rangeHigh || c.close < rangeLow) : undefined;
+  const bullishBreakout = Boolean(firstRangeBreak && firstRangeBreak.close > rangeHigh);
+  const bearishBreakout = Boolean(firstRangeBreak && firstRangeBreak.close < rangeLow);
   const rangeBreakout = bullishBreakout || bearishBreakout;
   const rangeLevel = bullishBreakout ? rangeHigh : bearishBreakout ? rangeLow : null;
   const detected = Boolean(chartPattern) || rangeBreakout;
