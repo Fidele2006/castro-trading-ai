@@ -1,71 +1,198 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  CandlestickSeries,
+  createChart,
+  type IChartApi,
+  type ISeriesApi,
+  type UTCTimestamp,
+} from "lightweight-charts";
 
-const SCRIPT_URL = "https://widgets.tradingview-widget.com/w/en/tv-advanced-chart.js";
-const intervalMap: Record<string, string> = { "5m": "5", "15m": "15", "1h": "60", "4h": "240" };
-let widgetScriptPromise: Promise<void> | null = null;
+type Candle = {
+  time: UTCTimestamp;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+};
 
-function loadTradingViewWidget(): Promise<void> {
-  if (typeof window === "undefined") return Promise.reject(new Error("Navigateur indisponible."));
-  if (customElements.get("tv-advanced-chart")) return Promise.resolve();
-  if (widgetScriptPromise) return widgetScriptPromise;
+type Overlay = {
+  top: number;
+  bottom: number;
+  start: UTCTimestamp;
+  event: "Aucune cassure" | "Cassure récente" | "Mouvement étendu" | "Pullback observé" | "Réintégration du range";
+  eventTime: UTCTimestamp | null;
+  eventPrice: number | null;
+};
 
-  widgetScriptPromise = new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.type = "module";
-    script.src = SCRIPT_URL;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      widgetScriptPromise = null;
-      reject(new Error("Le widget TradingView n’a pas pu être chargé."));
-    };
-    document.head.appendChild(script);
-  });
-  return widgetScriptPromise;
+const intervals: Record<string, string> = { "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h" };
+
+function analyseRange(candles: Candle[]): Overlay | null {
+  if (candles.length < 25) return null;
+  const last = candles[candles.length - 1];
+  const previous = candles[candles.length - 2];
+  const range = candles.slice(-21, -1);
+  const top = Math.max(...range.map(c => c.high));
+  const bottom = Math.min(...range.map(c => c.low));
+  const averageRange = range.slice(-14).reduce((sum, c) => sum + c.high - c.low, 0) / 14;
+  let event: Overlay["event"] = "Aucune cassure";
+  let eventTime: UTCTimestamp | null = null;
+  let eventPrice: number | null = null;
+
+  if (last.close > top && previous.close <= top) {
+    event = last.close - top > averageRange ? "Mouvement étendu" : "Cassure récente";
+    eventTime = last.time;
+    eventPrice = last.close;
+  } else if (last.close < bottom && previous.close >= bottom) {
+    event = last.close - bottom < -averageRange ? "Mouvement étendu" : "Cassure récente";
+    eventTime = last.time;
+    eventPrice = last.close;
+  } else if (previous.close > top && last.low <= top && last.close > top) {
+    event = "Pullback observé";
+    eventTime = last.time;
+    eventPrice = top;
+  } else if (previous.close < bottom && last.high >= bottom && last.close < bottom) {
+    event = "Pullback observé";
+    eventTime = last.time;
+    eventPrice = bottom;
+  } else if ((previous.close > top && last.close <= top) || (previous.close < bottom && last.close >= bottom)) {
+    event = "Réintégration du range";
+    eventTime = last.time;
+    eventPrice = last.close;
+  }
+
+  return { top, bottom, start: range[0].time, event, eventTime, eventPrice };
 }
 
 export default function MarketChart({ symbol, interval }: { symbol: string; interval: string }) {
   const host = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const [candles, setCandles] = useState<Candle[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [message, setMessage] = useState("Chargement des bougies…");
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
     let active = true;
-    const mountWidget = async () => {
-      setStatus("loading");
+    setStatus("loading");
+    setMessage("Chargement des bougies Binance…");
+    const load = async () => {
       try {
-        await loadTradingViewWidget();
-        if (!active || !host.current) return;
-        const widget = document.createElement("tv-advanced-chart");
-        widget.setAttribute("symbol", `BINANCE:${symbol}`);
-        widget.setAttribute("interval", intervalMap[interval] ?? "15");
-        widget.setAttribute("theme", "light");
-        widget.setAttribute("timezone", "Etc/UTC");
-        widget.style.display = "block";
-        widget.style.width = "100%";
-        widget.style.height = "100%";
-        host.current.replaceChildren(widget);
+        const response = await fetch(
+          `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${intervals[interval] ?? "15m"}&limit=200`
+        );
+        if (!response.ok) throw new Error("Données de marché indisponibles");
+        const rows = await response.json();
+        const next: Candle[] = rows
+          .filter((row: (string | number)[]) => Number(row[6]) < Date.now())
+          .map((row: (string | number)[]) => ({
+            time: Math.floor(Number(row[0]) / 1000) as UTCTimestamp,
+            open: Number(row[1]),
+            high: Number(row[2]),
+            low: Number(row[3]),
+            close: Number(row[4]),
+            volume: Number(row[5]),
+          }));
+        if (!active || next.length < 25) return;
+        setCandles(next);
+        setOverlay(analyseRange(next));
         setStatus("ready");
       } catch (error) {
-        console.error(error);
-        if (active) setStatus("error");
+        if (active) {
+          setMessage(error instanceof Error ? error.message : "Erreur de chargement");
+          setStatus("error");
+        }
       }
     };
-    void mountWidget();
+    void load();
+    const timer = window.setInterval(load, 60000);
     return () => {
       active = false;
-      host.current?.replaceChildren();
+      window.clearInterval(timer);
     };
   }, [symbol, interval]);
 
+  useEffect(() => {
+    if (!host.current || !candles.length) return;
+    const element = host.current;
+    const chart = createChart(element, {
+      width: element.clientWidth,
+      height: element.clientHeight,
+      layout: { background: { color: "#ffffff" }, textColor: "#718096", fontFamily: "DM Sans, sans-serif" },
+      grid: { vertLines: { color: "#f1f4f8" }, horzLines: { color: "#f1f4f8" } },
+      rightPriceScale: { borderColor: "#e7edf4" },
+      timeScale: { borderColor: "#e7edf4", timeVisible: true, secondsVisible: false },
+      crosshair: { vertLine: { color: "#9bb8f3" }, horzLine: { color: "#9bb8f3" } },
+    });
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: "#16a37a",
+      downColor: "#e36b70",
+      borderUpColor: "#16a37a",
+      borderDownColor: "#e36b70",
+      wickUpColor: "#16a37a",
+      wickDownColor: "#e36b70",
+    });
+    series.setData(candles);
+    chart.timeScale().fitContent();
+    chartRef.current = chart;
+    seriesRef.current = series;
+    const observer = new ResizeObserver(entries => {
+      const rect = entries[0]?.contentRect;
+      if (rect) {
+        chart.applyOptions({ width: Math.floor(rect.width), height: Math.floor(rect.height) });
+        setDimensions({ width: Math.floor(rect.width), height: Math.floor(rect.height) });
+      }
+    });
+    observer.observe(element);
+    setDimensions({ width: element.clientWidth, height: element.clientHeight });
+    return () => {
+      observer.disconnect();
+      chart.remove();
+      chartRef.current = null;
+      seriesRef.current = null;
+    };
+  }, [candles]);
+
+  const priceY = overlay && seriesRef.current ? seriesRef.current.priceToCoordinate(overlay.top) : null;
+  const bottomY = overlay && seriesRef.current ? seriesRef.current.priceToCoordinate(overlay.bottom) : null;
+  const startX = overlay && chartRef.current ? chartRef.current.timeScale().timeToCoordinate(overlay.start) : null;
+  const eventX = overlay?.eventTime && chartRef.current ? chartRef.current.timeScale().timeToCoordinate(overlay.eventTime) : null;
+  const eventY = overlay?.eventPrice !== null && overlay?.eventPrice !== undefined && seriesRef.current
+    ? seriesRef.current.priceToCoordinate(overlay.eventPrice)
+    : null;
+  const rangeVisible = priceY !== null && bottomY !== null && startX !== null;
+
   return (
-    <div className="tradingview-wrap">
-      {status !== "ready" && (
-        <div className="tradingview-placeholder" role="status">
-          {status === "loading" ? "Chargement du graphique TradingView…" : "Le graphique n’a pas pu être chargé. Vérifie ta connexion puis actualise la page."}
-        </div>
+    <div className="market-chart-shell">
+      <div ref={host} className="market-chart" aria-label={`Graphique en chandeliers ${symbol}, unité ${interval}`} />
+      {rangeVisible && dimensions.width > 0 && (
+        <svg className="chart-drawings" width={dimensions.width} height={dimensions.height} aria-hidden="true">
+          <rect x={startX!} y={Math.min(priceY!, bottomY!)} width={Math.max(0, dimensions.width - startX! - 58)} height={Math.abs(bottomY! - priceY!)} fill="#2563eb" fillOpacity="0.07" stroke="#2563eb" strokeDasharray="5 4" />
+          <line x1={startX!} x2={dimensions.width - 58} y1={priceY!} y2={priceY!} stroke="#d28b24" strokeWidth="1.5" />
+          <line x1={startX!} x2={dimensions.width - 58} y1={bottomY!} y2={bottomY!} stroke="#2563eb" strokeWidth="1.5" />
+          <text x={startX! + 6} y={Math.max(13, priceY! - 7)} fill="#a66a12" fontSize="10">Résistance</text>
+          <text x={startX! + 6} y={Math.min(dimensions.height - 8, bottomY! + 14)} fill="#2563eb" fontSize="10">Support</text>
+          {eventX !== null && eventY !== null && (
+            <>
+              <circle cx={eventX} cy={eventY} r="5" fill="#2563eb" stroke="#fff" strokeWidth="2" />
+              <text x={Math.min(dimensions.width - 145, eventX + 8)} y={Math.max(14, eventY - 10)} fill="#1d4ed8" fontSize="10" fontWeight="700">{overlay?.event}</text>
+            </>
+          )}
+        </svg>
       )}
-      <div ref={host} className="tradingview-widget-host" aria-label={`Graphique TradingView de ${symbol}, unité ${interval}`} />
+      <div className={`chart-connection ${status === "ready" ? "live" : status === "error" ? "error" : "reconnecting"}`}>
+        <span />{status === "ready" ? "Données actualisées" : status === "error" ? message : "Chargement…"}
+      </div>
+      {overlay && <div className="chart-range-caption">
+        <b>Range pédagogique</b>
+        <span>Résistance : {overlay.top.toPrecision(6)}</span>
+        <span>Support : {overlay.bottom.toPrecision(6)}</span>
+        <strong>{overlay.event}</strong>
+      </div>}
     </div>
   );
 }
