@@ -95,7 +95,7 @@ function detectChartDrawing(candles: Candle[]): ChartDrawing | null {
 
 function analyseRange(candles: Candle[]): Overlay | null {
   if (candles.length < 35) return null;
-  // Base pédagogique : 20 bougies de consolidation suivies de 10 bougies d'observation.
+  // Fenêtre commune au moteur technique : 20 bougies de consolidation suivies de 10 bougies d’observation.
   const base = candles.slice(-30, -10);
   const later = candles.slice(-10);
   const top = Math.max(...base.map(c => c.high));
