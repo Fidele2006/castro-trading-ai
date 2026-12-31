@@ -41,7 +41,6 @@ type PatternCheck = {
   name: string;
   status: "VALIDÉE" | "INVALIDÉE" | "EN ATTENTE";
   confirmations: Confirmation[];
-  trend: string;
   price: number;
   rsiValue: number | null;
   macd: number;
@@ -215,7 +214,6 @@ function calculate(candles: Candle[]): PatternCheck {
   const emaUp = last.close > ema12 && ema12 > ema20 && ema20 > ema26 && ema26 > ema50 && ema50 > ema200;
   const emaDown = last.close < ema12 && ema12 < ema20 && ema20 < ema26 && ema26 < ema50 && ema50 < ema200;
   const emaStructure = emaUp ? "Alignement haussier des cinq EMA" : emaDown ? "Alignement baissier des cinq EMA" : "Alignement mixte des cinq EMA";
-  const body = Math.abs(last.close - last.open);
   const rsiCompatible = direction === "haussière" ? rsiValue !== null && rsiValue > 50 : direction === "baissière" ? rsiValue !== null && rsiValue < 50 : false;
   const macdCompatible = direction === "haussière" ? macd > macdSignal && histogram > 0 : direction === "baissière" ? macd < macdSignal && histogram < 0 : false;
   const emaCompatible = direction === "haussière" ? emaUp : direction === "baissière" ? emaDown : false;
