@@ -75,6 +75,42 @@ function detectChartDrawing(candles: Candle[]): ChartDrawing | null {
     }
   }
 
+  // Épaule-tête-épaule : trois pivots hauts, épaules proches et tête plus élevée.
+  if (highs.length >= 3) {
+    const [left, head, right] = highs.slice(-3);
+    const leftHigh = data[left].high, headHigh = data[head].high, rightHigh = data[right].high;
+    const shouldersClose = Math.abs(leftHigh - rightHigh) <= tolerance;
+    if (head - left >= 4 && right - head >= 4 && shouldersClose && headHigh > Math.max(leftHigh, rightHigh) + tolerance * 0.35) {
+      const troughA = Math.min(...data.slice(left + 1, head).map(c => c.low));
+      const troughB = Math.min(...data.slice(head + 1, right).map(c => c.low));
+      const a = data.slice(left + 1, head).findIndex(c => c.low === troughA) + left + 1;
+      const b = data.slice(head + 1, right).findIndex(c => c.low === troughB) + head + 1;
+      return { name: "Épaule-tête-épaule", lines: [
+        line(left, leftHigh, head, headHigh, "Épaule / tête", "#d28b24"),
+        line(head, headHigh, right, rightHigh, "Tête / épaule", "#d28b24"),
+        line(a, troughA, b, troughB, "Ligne de cou", "#2563eb")
+      ]};
+    }
+  }
+
+  // Épaule-tête-épaule inversée : trois pivots bas, tête plus profonde.
+  if (lows.length >= 3) {
+    const [left, head, right] = lows.slice(-3);
+    const leftLow = data[left].low, headLow = data[head].low, rightLow = data[right].low;
+    const shouldersClose = Math.abs(leftLow - rightLow) <= tolerance;
+    if (head - left >= 4 && right - head >= 4 && shouldersClose && headLow < Math.min(leftLow, rightLow) - tolerance * 0.35) {
+      const peakA = Math.max(...data.slice(left + 1, head).map(c => c.high));
+      const peakB = Math.max(...data.slice(head + 1, right).map(c => c.high));
+      const a = data.slice(left + 1, head).findIndex(c => c.high === peakA) + left + 1;
+      const b = data.slice(head + 1, right).findIndex(c => c.high === peakB) + head + 1;
+      return { name: "Épaule-tête-épaule inversée", lines: [
+        line(left, leftLow, head, headLow, "Épaule / tête", "#16a37a"),
+        line(head, headLow, right, rightLow, "Tête / épaule", "#16a37a"),
+        line(a, peakA, b, peakB, "Ligne de cou", "#2563eb")
+      ]};
+    }
+  }
+
   // Triangle: descending highs and ascending lows.
   if (highs.length >= 3 && lows.length >= 3) {
     const h1 = highs[highs.length - 3], h2 = highs[highs.length - 1];
