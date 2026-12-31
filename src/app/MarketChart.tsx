@@ -22,7 +22,7 @@ type Overlay = {
   top: number;
   bottom: number;
   start: UTCTimestamp;
-  event: "Aucune cassure" | "Cassure récente" | "Mouvement étendu" | "Pullback observé" | "Réintégration du range";
+  event: "Aucune cassure" | "Cassure récente" | "Mouvement étendu" | "Pullback observé" | "Pullback confirmé" | "Réintégration du range";
   eventTime: UTCTimestamp | null;
   eventPrice: number | null;
 };
@@ -63,24 +63,25 @@ function analyseRange(candles: Candle[]): Overlay | null {
     event = "Cassure récente";
 
     const after = later.slice(firstBreakIndex + 1);
+    const invalid = after.find(c => bullish ? c.close <= top : c.close >= bottom);
     const retestIndex = after.findIndex(c =>
       bullish
         ? c.low <= level + tolerance && c.close > level
         : c.high >= level - tolerance && c.close < level
     );
-    if (retestIndex >= 0) {
+    // Une réintégration ultérieure invalide la cassure, même si un retest avait été observé avant.
+    if (invalid) {
+      event = "Réintégration du range";
+      eventTime = invalid.time;
+      eventPrice = invalid.close;
+    } else if (retestIndex >= 0) {
       const retest = after[retestIndex];
       const confirmed = bullish
         ? retest.close > retest.open && retest.close > level
         : retest.close < retest.open && retest.close < level;
-      event = confirmed ? "Pullback observé" : "Pullback observé";
+      event = confirmed ? "Pullback confirmé" : "Pullback observé";
       eventTime = retest.time;
       eventPrice = level;
-    } else if (after.some(c => bullish ? c.close <= top : c.close >= bottom)) {
-      event = "Réintégration du range";
-      const invalid = after.find(c => bullish ? c.close <= top : c.close >= bottom);
-      eventTime = invalid?.time ?? breakout.time;
-      eventPrice = invalid?.close ?? breakout.close;
     } else if (Math.abs(breakout.close - level) > avgCandle) {
       event = "Mouvement étendu";
     }
