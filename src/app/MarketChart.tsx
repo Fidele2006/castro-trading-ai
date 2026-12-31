@@ -282,11 +282,13 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
       <div ref={host} className="market-chart" aria-label={`Graphique en chandeliers ${symbol}, unité ${interval}`} />
       {(rangeVisible || projectedLines.length > 0) && dimensions.width > 0 && (
         <svg className="chart-drawings" width={dimensions.width} height={dimensions.height} aria-hidden="true">
-          <rect x={drawingStartX} y={Math.min(priceY!, bottomY!)} width={Math.max(0, dimensions.width - drawingStartX - 58)} height={Math.abs(bottomY! - priceY!)} fill="#2563eb" fillOpacity="0.07" stroke="#2563eb" strokeDasharray="5 4" />
-          <line x1={drawingStartX} x2={dimensions.width - 58} y1={priceY!} y2={priceY!} stroke="#d28b24" strokeWidth="1.5" />
-          <line x1={startX!} x2={dimensions.width - 58} y1={bottomY!} y2={bottomY!} stroke="#2563eb" strokeWidth="1.5" />
-          <text x={drawingStartX + 6} y={Math.max(13, priceY! - 7)} fill="#a66a12" fontSize="10">Résistance</text>
-          <text x={startX! + 6} y={Math.min(dimensions.height - 8, bottomY! + 14)} fill="#2563eb" fontSize="10">Support</text>
+          {rangeVisible && <>
+            <rect x={drawingStartX} y={Math.min(priceY!, bottomY!)} width={Math.max(0, dimensions.width - drawingStartX - 58)} height={Math.abs(bottomY! - priceY!)} fill="#2563eb" fillOpacity="0.07" stroke="#2563eb" strokeDasharray="5 4" />
+            <line x1={drawingStartX} x2={dimensions.width - 58} y1={priceY!} y2={priceY!} stroke="#d28b24" strokeWidth="1.5" />
+            <line x1={startX!} x2={dimensions.width - 58} y1={bottomY!} y2={bottomY!} stroke="#2563eb" strokeWidth="1.5" />
+            <text x={drawingStartX + 6} y={Math.max(13, priceY! - 7)} fill="#a66a12" fontSize="10">Résistance</text>
+            <text x={startX! + 6} y={Math.min(dimensions.height - 8, bottomY! + 14)} fill="#2563eb" fontSize="10">Support</text>
+          </>}
           {projectedLines.map((item, index) => (
             <g key={item.label + index}>
               <line x1={item.x1!} y1={item.y1!} x2={item.x2!} y2={item.y2!} stroke={item.color} strokeWidth="2" strokeDasharray={item.label.includes("cou") ? "5 3" : "0"} />
