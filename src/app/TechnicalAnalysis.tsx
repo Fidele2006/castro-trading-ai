@@ -115,8 +115,8 @@ function calculate(candles: Candle[]): PatternCheck {
       const secondHigh = windowCandles[second].high;
       if (Math.abs(firstHigh - secondHigh) > similarityLimit) continue;
       const neckline = Math.min(...windowCandles.slice(first + 1, second).map(c => c.low));
-      const necklineCross = recentCross(neckline, "baissière");
-      if (necklineCross > windowStart + second) { chartPattern = { name: "Double sommet", direction: "baissière", level: neckline }; break; }
+      const brokeNeckline = recentCross(neckline, "baissière") >= 0;
+      if (brokeNeckline) { chartPattern = { name: "Double sommet", direction: "baissière", level: neckline }; break; }
     }
   }
 
@@ -130,8 +130,8 @@ function calculate(candles: Candle[]): PatternCheck {
       const secondLow = windowCandles[second].low;
       if (Math.abs(firstLow - secondLow) > similarityLimit) continue;
       const neckline = Math.max(...windowCandles.slice(first + 1, second).map(c => c.high));
-      const necklineCross = recentCross(neckline, "haussière");
-      if (necklineCross > windowStart + second) { chartPattern = { name: "Double creux", direction: "haussière", level: neckline }; break; }
+      const brokeNeckline = recentCross(neckline, "haussière") >= 0;
+      if (brokeNeckline) { chartPattern = { name: "Double creux", direction: "haussière", level: neckline }; break; }
     }
   }
 
@@ -144,7 +144,7 @@ function calculate(candles: Candle[]): PatternCheck {
       const shouldersClose = Math.abs(lh - rh) <= Math.max(atr, last.close * 0.003);
       if (hh > Math.max(lh, rh) + atr * 0.5 && shouldersClose) {
         const neckline = (Math.min(...windowCandles.slice(left + 1, head).map(c => c.low)) + Math.min(...windowCandles.slice(head + 1, right).map(c => c.low))) / 2;
-        if (recentCross(neckline, "baissière") > windowStart + right) chartPattern = { name: "Épaule-tête-épaule", direction: "baissière", level: neckline };
+        if (recentCross(neckline, "baissière") >= 0) chartPattern = { name: "Épaule-tête-épaule", direction: "baissière", level: neckline };
       }
     }
   }
@@ -156,7 +156,7 @@ function calculate(candles: Candle[]): PatternCheck {
       const shouldersClose = Math.abs(ll - rl) <= Math.max(atr, last.close * 0.003);
       if (hl < Math.min(ll, rl) - atr * 0.5 && shouldersClose) {
         const neckline = (Math.max(...windowCandles.slice(left + 1, head).map(c => c.high)) + Math.max(...windowCandles.slice(head + 1, right).map(c => c.high))) / 2;
-        if (recentCross(neckline, "haussière") > windowStart + right) chartPattern = { name: "Épaule-tête-épaule inversée", direction: "haussière", level: neckline };
+        if (recentCross(neckline, "haussière") >= 0) chartPattern = { name: "Épaule-tête-épaule inversée", direction: "haussière", level: neckline };
       }
     }
   }
@@ -172,13 +172,10 @@ function calculate(candles: Candle[]): PatternCheck {
     const highNow = windowCandles[highs[highs.length - 1]].high + highSlope * (windowCandles.length - 1 - highs[highs.length - 1]);
     const lowNow = windowCandles[lows[lows.length - 1]].low + lowSlope * (windowCandles.length - 1 - lows[lows.length - 1]);
     const converging = highSlope < 0 && lowSlope > 0 && highNow > lowNow && highNow - lowNow < (rangeHighSafe(windowCandles) * 0.08);
-    const latestTrianglePivot = windowStart + Math.max(highs[highs.length - 1], lows[lows.length - 1]);
-    const upperCross = recentCross(highNow, "haussière");
-    const lowerCross = recentCross(lowNow, "baissière");
-    if (converging && upperCross > latestTrianglePivot) chartPattern = { name: "Triangle symétrique · sortie haute", direction: "haussière", level: highNow };
-    else if (converging && lowerCross > latestTrianglePivot) chartPattern = { name: "Triangle symétrique · sortie basse", direction: "baissière", level: lowNow };
-    else if (Math.abs(highSlope) < atr * 0.015 && lowSlope > 0 && upperCross > latestTrianglePivot) chartPattern = { name: "Triangle ascendant", direction: "haussière", level: highNow };
-    else if (highSlope < 0 && Math.abs(lowSlope) < atr * 0.015 && lowerCross > latestTrianglePivot) chartPattern = { name: "Triangle descendant", direction: "baissière", level: lowNow };
+    if (converging && recentCross(highNow, "haussière") >= 0) chartPattern = { name: "Triangle symétrique · sortie haute", direction: "haussière", level: highNow };
+    else if (converging && recentCross(lowNow, "baissière") >= 0) chartPattern = { name: "Triangle symétrique · sortie basse", direction: "baissière", level: lowNow };
+    else if (Math.abs(highSlope) < atr * 0.015 && lowSlope > 0 && recentCross(highNow, "haussière") >= 0) chartPattern = { name: "Triangle ascendant", direction: "haussière", level: highNow };
+    else if (highSlope < 0 && Math.abs(lowSlope) < atr * 0.015 && recentCross(lowNow, "baissière") >= 0) chartPattern = { name: "Triangle descendant", direction: "baissière", level: lowNow };
   }
 
   // Drapeau / fanion : impulsion préalable, consolidation courte et sortie de la zone.
