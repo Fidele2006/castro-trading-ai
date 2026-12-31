@@ -63,3 +63,13 @@
 .confluence-state{font-size:11px;color:#718096;padding:8px 0}.confluence-state.error{color:#a43c39}
 .confluence-refresh{display:flex;align-items:center;gap:6px;margin-top:12px}
 @media(max-width:600px){.confluence-panel{padding:13px}.confluence-grid{grid-template-columns:1fr}.confluence-item>div{align-items:flex-start;flex-direction:column}.confluence-item>div small{text-align:left}}
+
+.tradingview-wrap{position:relative;width:100%;height:430px;min-height:330px;background:#fff;border:1px solid #edf1f6;border-radius:9px;overflow:hidden}
+.tradingview-iframe{display:block;width:100%;height:100%;min-height:330px;border:0}
+.market-tabs{display:flex;gap:8px;margin:0 0 12px}
+.market-tab{border:1px solid var(--line);background:#fff;color:#64748b;border-radius:8px;padding:9px 16px;font-size:11px;font-weight:700;letter-spacing:.04em;cursor:pointer}
+.market-tab.active{background:#edf3ff;border-color:#cbdcff;color:var(--blue)}
+.annotated-chart{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.annotated-chart summary{font-size:11px;color:#52637a;cursor:pointer;font-weight:600}
+.annotated-chart .market-chart-shell{margin-top:10px;height:340px}
+@media(max-width:600px){.tradingview-wrap{height:360px;min-height:300px}.tradingview-iframe{min-height:300px}}
