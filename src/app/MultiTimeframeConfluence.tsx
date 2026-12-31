@@ -38,6 +38,7 @@ export default function MultiTimeframeConfluence({ symbol }: { symbol: string })
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!enabled || !symbol) return;
@@ -61,7 +62,7 @@ export default function MultiTimeframeConfluence({ symbol }: { symbol: string })
     void load();
     const timer = window.setInterval(load, 60000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [enabled, symbol]);
+  }, [enabled, symbol, refreshKey]);
 
   const summary = useMemo(() => {
     const up = rows.filter(r => r.trend === "Haussière").length;
@@ -87,7 +88,7 @@ export default function MultiTimeframeConfluence({ symbol }: { symbol: string })
       {rows.length === 4 && <><div className="confluence-summary"><span className="muted">SYNTHÈSE DES STRUCTURES</span><b>{summary}</b><small>Lecture descriptive des tendances et des cassures récentes, sans signal d’action.</small></div>
         <div className="confluence-grid">{rows.map(row => <div className="confluence-item" key={row.interval}><div><b>{row.label}</b><small>{row.role}</small></div><span className={row.trend === "Haussière" ? "trend-up" : row.trend === "Baissière" ? "trend-down" : "trend-flat"}>{row.trend}</span><p>{row.breakout}</p></div>)}</div>
       </>}
-      <button className="confluence-refresh" onClick={() => setRows([])}><RefreshCw size={13}/> Réinitialiser l’affichage</button>
+      <button className="confluence-refresh" onClick={() => setRefreshKey(value => value + 1)} disabled={loading}><RefreshCw size={13}/> Actualiser les analyses</button>
     </>}
     <p className="technical-disclaimer">Les quatre périodes sont chargées indépendamment. La confluence est facultative, descriptive et pédagogique ; elle ne garantit pas la suite du marché.</p>
   </section>;
