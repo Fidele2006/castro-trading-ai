@@ -54,6 +54,8 @@ type PatternCheck = {
   support: number;
   resistance: number;
   range: string;
+  breakoutLevel: number | null;
+  retestState: "NON OBSERVÉ" | "EN ATTENTE" | "OBSERVÉ" | "CONFIRMÉ" | "INVALIDÉ";
 };
 
 function rangeHighSafe(candles: Candle[]): number {
@@ -90,9 +92,18 @@ function calculate(candles: Candle[]): PatternCheck {
     if ([1, 2].every(offset => current.low < windowCandles[i - offset].low && current.low <= windowCandles[i + offset].low)) pivotLows.push(i);
   }
 
-  let chartPattern: { name: string; direction: "haussière" | "baissière" } | null = null;
+  let chartPattern: { name: string; direction: "haussière" | "baissière"; level: number } | null = null;
   const similarityLimit = Math.max(atr * 0.6, last.close * 0.0015);
   const previousClose = candles.at(-2)?.close ?? last.close;
+  const recentCross = (level: number, side: "haussière" | "baissière") => {
+    const from = Math.max(1, candles.length - 12);
+    for (let index = from; index < candles.length; index++) {
+      const before = candles[index - 1].close;
+      const after = candles[index].close;
+      if (side === "haussière" ? before <= level && after > level : before >= level && after < level) return index;
+    }
+    return -1;
+  };
 
   for (let a = pivotHighs.length - 1; a >= 0 && !chartPattern; a--) {
     const first = pivotHighs[a];
@@ -104,8 +115,8 @@ function calculate(candles: Candle[]): PatternCheck {
       const secondHigh = windowCandles[second].high;
       if (Math.abs(firstHigh - secondHigh) > similarityLimit) continue;
       const neckline = Math.min(...windowCandles.slice(first + 1, second).map(c => c.low));
-      const brokeNeckline = last.close < neckline && previousClose >= neckline;
-      if (brokeNeckline) { chartPattern = { name: "Double sommet", direction: "baissière" }; break; }
+      const brokeNeckline = recentCross(neckline, "baissière") >= 0;
+      if (brokeNeckline) { chartPattern = { name: "Double sommet", direction: "baissière", level: neckline }; break; }
     }
   }
 
@@ -119,8 +130,8 @@ function calculate(candles: Candle[]): PatternCheck {
       const secondLow = windowCandles[second].low;
       if (Math.abs(firstLow - secondLow) > similarityLimit) continue;
       const neckline = Math.max(...windowCandles.slice(first + 1, second).map(c => c.high));
-      const brokeNeckline = last.close > neckline && previousClose <= neckline;
-      if (brokeNeckline) { chartPattern = { name: "Double creux", direction: "haussière" }; break; }
+      const brokeNeckline = recentCross(neckline, "haussière") >= 0;
+      if (brokeNeckline) { chartPattern = { name: "Double creux", direction: "haussière", level: neckline }; break; }
     }
   }
 
@@ -133,7 +144,7 @@ function calculate(candles: Candle[]): PatternCheck {
       const shouldersClose = Math.abs(lh - rh) <= Math.max(atr, last.close * 0.003);
       if (hh > Math.max(lh, rh) + atr * 0.5 && shouldersClose) {
         const neckline = (Math.min(...windowCandles.slice(left + 1, head).map(c => c.low)) + Math.min(...windowCandles.slice(head + 1, right).map(c => c.low))) / 2;
-        if (last.close < neckline && previousClose >= neckline) chartPattern = { name: "Épaule-tête-épaule", direction: "baissière" };
+        if (recentCross(neckline, "baissière") >= 0) chartPattern = { name: "Épaule-tête-épaule", direction: "baissière", level: neckline };
       }
     }
   }
@@ -145,7 +156,7 @@ function calculate(candles: Candle[]): PatternCheck {
       const shouldersClose = Math.abs(ll - rl) <= Math.max(atr, last.close * 0.003);
       if (hl < Math.min(ll, rl) - atr * 0.5 && shouldersClose) {
         const neckline = (Math.max(...windowCandles.slice(left + 1, head).map(c => c.high)) + Math.max(...windowCandles.slice(head + 1, right).map(c => c.high))) / 2;
-        if (last.close > neckline && previousClose <= neckline) chartPattern = { name: "Épaule-tête-épaule inversée", direction: "haussière" };
+        if (recentCross(neckline, "haussière") >= 0) chartPattern = { name: "Épaule-tête-épaule inversée", direction: "haussière", level: neckline };
       }
     }
   }
@@ -161,10 +172,10 @@ function calculate(candles: Candle[]): PatternCheck {
     const highNow = windowCandles[highs[highs.length - 1]].high + highSlope * (windowCandles.length - 1 - highs[highs.length - 1]);
     const lowNow = windowCandles[lows[lows.length - 1]].low + lowSlope * (windowCandles.length - 1 - lows[lows.length - 1]);
     const converging = highSlope < 0 && lowSlope > 0 && highNow > lowNow && highNow - lowNow < (rangeHighSafe(windowCandles) * 0.08);
-    if (converging && last.close > highNow && previousClose <= highNow) chartPattern = { name: "Triangle symétrique · sortie haute", direction: "haussière" };
-    else if (converging && last.close < lowNow && previousClose >= lowNow) chartPattern = { name: "Triangle symétrique · sortie basse", direction: "baissière" };
-    else if (Math.abs(highSlope) < atr * 0.015 && lowSlope > 0 && last.close > highNow && previousClose <= highNow) chartPattern = { name: "Triangle ascendant", direction: "haussière" };
-    else if (highSlope < 0 && Math.abs(lowSlope) < atr * 0.015 && last.close < lowNow && previousClose >= lowNow) chartPattern = { name: "Triangle descendant", direction: "baissière" };
+    if (converging && recentCross(highNow, "haussière") >= 0) chartPattern = { name: "Triangle symétrique · sortie haute", direction: "haussière", level: highNow };
+    else if (converging && recentCross(lowNow, "baissière") >= 0) chartPattern = { name: "Triangle symétrique · sortie basse", direction: "baissière", level: lowNow };
+    else if (Math.abs(highSlope) < atr * 0.015 && lowSlope > 0 && recentCross(highNow, "haussière") >= 0) chartPattern = { name: "Triangle ascendant", direction: "haussière", level: highNow };
+    else if (highSlope < 0 && Math.abs(lowSlope) < atr * 0.015 && recentCross(lowNow, "baissière") >= 0) chartPattern = { name: "Triangle descendant", direction: "baissière", level: lowNow };
   }
 
   // Drapeau / fanion : impulsion préalable, consolidation courte et sortie de la zone.
@@ -179,8 +190,8 @@ function calculate(candles: Candle[]): PatternCheck {
     const compactPause = impulseSize > atr * 3 && pauseRange < impulseSize * 0.65;
     const bullishFlag = impulseMove > 0 && last.close > pauseHigh && previousClose <= pauseHigh;
     const bearishFlag = impulseMove < 0 && last.close < pauseLow && previousClose >= pauseLow;
-    if (compactPause && bullishFlag) chartPattern = { name: "Drapeau / fanion haussier", direction: "haussière" };
-    else if (compactPause && bearishFlag) chartPattern = { name: "Drapeau / fanion baissier", direction: "baissière" };
+    if (compactPause && recentCross(pauseHigh, "haussière") >= 0) chartPattern = { name: "Drapeau / fanion haussier", direction: "haussière", level: pauseHigh };
+    else if (compactPause && recentCross(pauseLow, "baissière") >= 0) chartPattern = { name: "Drapeau / fanion baissier", direction: "baissière", level: pauseLow };
   }
 
   // La cassure de range reste disponible si aucun double sommet / creux n'est confirmé.
@@ -190,9 +201,11 @@ function calculate(candles: Candle[]): PatternCheck {
   const bullishBreakout = priorRange.length === 20 && last.close > rangeHigh;
   const bearishBreakout = priorRange.length === 20 && last.close < rangeLow;
   const rangeBreakout = bullishBreakout || bearishBreakout;
+  const rangeLevel = bullishBreakout ? rangeHigh : bearishBreakout ? rangeLow : null;
   const detected = Boolean(chartPattern) || rangeBreakout;
   const direction = chartPattern?.direction ?? (bullishBreakout ? "haussière" : bearishBreakout ? "baissière" : null);
   const patternName = chartPattern?.name ?? "Cassure de range (20 bougies)";
+  const breakoutLevel = chartPattern?.level ?? rangeLevel;
 
   const macd = macdLine.at(-1) ?? 0;
   const macdSignal = signal.at(-1) ?? 0;
@@ -212,13 +225,30 @@ function calculate(candles: Candle[]): PatternCheck {
     { label: "ATR (14)", ok: atrCompatible, detail: atrPrevious > 0 ? `ATR actuel ${fmt(atr)} · précédent ${fmt(atrPrevious)} · expansion et bougie suffisamment ample requises` : "Historique ATR insuffisant" },
     { label: "Tendance", ok: trendCompatible, detail: trend }
   ] : [];
-  const status = !detected ? "EN ATTENTE" : confirmations.every(item => item.ok) ? "VALIDÉE" : "INVALIDÉE";
+  let retestState: PatternCheck["retestState"] = "NON OBSERVÉ";
+  if (detected && direction && breakoutLevel !== null) {
+    const crossIndex = recentCross(breakoutLevel, direction);
+    if (crossIndex >= 0) {
+      const later = candles.slice(crossIndex + 1);
+      const backInside = later.some(c => direction === "haussière" ? c.close <= breakoutLevel : c.close >= breakoutLevel);
+      const retest = later.find(c => direction === "haussière" ? c.low <= breakoutLevel && c.close > breakoutLevel : c.high >= breakoutLevel && c.close < breakoutLevel);
+      if (backInside) retestState = "INVALIDÉ";
+      else if (retest) {
+        const candleConfirmed = direction === "haussière"
+          ? retest.close > retest.open && retest.close > breakoutLevel
+          : retest.close < retest.open && retest.close < breakoutLevel;
+        retestState = candleConfirmed ? "CONFIRMÉ" : "OBSERVÉ";
+      } else retestState = "EN ATTENTE";
+    }
+  }
+  const indicatorsOk = confirmations.length > 0 && confirmations.every(item => item.ok);
+  const status = !detected ? "EN ATTENTE" : retestState === "INVALIDÉ" || !indicatorsOk ? "INVALIDÉE" : retestState === "CONFIRMÉ" ? "VALIDÉE" : "EN ATTENTE";
   const recent = candles.slice(-60);
   const support = Math.min(...recent.map(c => c.low));
   const resistance = Math.max(...recent.map(c => c.high));
   const range = atr > 0 && (rangeHigh - rangeLow) <= atr * 5 ? "Amplitude récente relativement resserrée" : "Amplitude récente plus étendue";
 
-  return { detected, direction, name: patternName, status, confirmations, price: last.close, ema20, ema50, ema200, rsiValue, macd, macdSignal, atr, atrPrevious, support, resistance, trend, range };
+  return { detected, direction, name: patternName, status, confirmations, price: last.close, ema20, ema50, ema200, rsiValue, macd, macdSignal, atr, atrPrevious, support, resistance, trend, range, breakoutLevel, retestState };
 }
 
 function fmt(value: number | null) {
@@ -268,7 +298,8 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
             <strong>{result.status}</strong>
           </div>
           {result.detected ? <>
-            <p className="pattern-direction">Cassure {result.direction} observée sur la dernière bougie clôturée.</p>
+            <p className="pattern-direction">Cassure {result.direction} détectée sur la période récente. Niveau de cassure : {result.breakoutLevel === null ? "—" : fmt(result.breakoutLevel)}.</p>
+            <div className="technical-summary"><span className="muted">SUIVI COMMUN CASSURE / PULLBACK</span><b>{result.retestState}</b><p>{result.retestState === "NON OBSERVÉ" ? "Aucune cassure récente de la limite identifiée." : result.retestState === "EN ATTENTE" ? "Cassure repérée : aucun retour sur le niveau n'est encore observé." : result.retestState === "OBSERVÉ" ? "Retour sur le niveau détecté, mais la bougie ne montre pas encore de confirmation directionnelle." : result.retestState === "CONFIRMÉ" ? "Retour sur le niveau et réaction de bougie cohérente observés." : "Une clôture est revenue de l'autre côté du niveau : la configuration est invalidée."}</p></div>
             <div className="confirmation-list">
               {result.confirmations.map(item => <div className="confirmation-row" key={item.label}>
                 <span className={item.ok ? "confirmation-dot is-ok" : "confirmation-dot is-fail"} />
