@@ -239,7 +239,8 @@ function calculate(candles: Candle[]): PatternCheck {
     }
   }
   const indicatorsOk = confirmations.length > 0 && confirmations.every(item => item.ok);
-  const status = !detected ? "EN ATTENTE" : retestState === "INVALIDÉ" || !indicatorsOk ? "INVALIDÉE" : retestState === "CONFIRMÉ" ? "VALIDÉE" : "EN ATTENTE";
+  // Une divergence d’indicateur ne détruit pas une figure : seule une réintégration du niveau l’invalide.
+  const status = !detected ? "EN ATTENTE" : retestState === "INVALIDÉ" ? "INVALIDÉE" : retestState === "CONFIRMÉ" && indicatorsOk ? "VALIDÉE" : "EN ATTENTE";
   const recent = candles.slice(-60);
   const support = Math.min(...recent.map(c => c.low));
   const resistance = Math.max(...recent.map(c => c.high));
@@ -264,12 +265,12 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
       try {
         setLoading(true);
         setError("");
-        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=200`);
+        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=500`);
         if (!response.ok) throw new Error("Données de chandeliers indisponibles");
         const rows = await response.json();
         const candles: Candle[] = rows.filter((row: (string | number)[]) => Number(row[6]) < Date.now()).map((row: (string | number)[]) => ({ time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) }));
-        if (active && candles.length >= 50) setSnapshot({ candles, updatedAt: new Date() });
-        else if (active) throw new Error("Historique insuffisant pour calculer les indicateurs");
+        if (active && candles.length >= 205) setSnapshot({ candles, updatedAt: new Date() });
+        else if (active) throw new Error("Historique insuffisant : 205 bougies clôturées sont nécessaires, notamment pour stabiliser l’EMA 200.");
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "Erreur de lecture des données");
       } finally {
@@ -291,7 +292,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
         <div className="technical-summary"><span className="muted">LECTURE DES CINQ EMA</span><b>{result.emaStructure}</b><p>{result.range}. Les cinq moyennes sont calculées séparément sur l’unité de temps sélectionnée.</p></div>
         <div className={`pattern-validation pattern-${result.status.toLowerCase().replace(" ", "-")}`}>
           <div className="pattern-validation-head">
-            <div><span className="muted">DÉTECTION DE FIGURE</span><b>{result.detected ? result.name : "Aucune figure confirmée"}</b></div>
+            <div><span className="muted">DÉTECTION DE FIGURE</span><b>{result.detected ? result.name : "Aucune figure / cassure confirmée"}</b></div>
             <strong>{result.status}</strong>
           </div>
           {result.detected ? <>
@@ -304,7 +305,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
                 <strong>{item.ok ? "Cohérent" : "Contradiction"}</strong>
               </div>)}
             </div>
-            <p className="pattern-rule">Règle stricte : un seul critère contradictoire suffit à invalider la configuration.</p>
+            <p className="pattern-rule">Les indicateurs apportent une confluence descriptive. Une divergence n’invalide pas à elle seule la figure ; une réintégration du niveau de cassure peut l’invalider.</p>
           </> : <p className="pattern-direction">Le moteur attend une figure confirmée et, pour les doubles sommets / creux, une cassure de la ligne de cou.</p>}
         </div>
         <div className="technical-grid">
@@ -321,7 +322,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
         </div>
         <div className="technical-foot"><span>Données publiques Binance · {snapshot?.updatedAt.toLocaleTimeString("fr-FR")}</span><button onClick={() => window.location.reload()} aria-label="Actualiser la page"><RefreshCw size={14}/> Actualiser</button></div>
       </>}
-      <p className="technical-disclaimer">Indicateurs calculés à partir des 200 dernières bougies. Les supports et résistances affichés sont des extrêmes de période, pas des niveaux garantis. Ces informations sont uniquement pédagogiques.</p>
+      <p className="technical-disclaimer">Indicateurs calculés à partir des 500 dernières bougies (EMA 200 stabilisée par un historique plus long). Les supports et résistances affichés sont des extrêmes de période, pas des niveaux garantis. Ces informations sont uniquement pédagogiques.</p>
     </section>
   );
 }
