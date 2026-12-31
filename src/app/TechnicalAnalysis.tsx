@@ -50,6 +50,7 @@ type PatternCheck = {
   ema26: number;
   ema50: number;
   ema200: number;
+  emaStructure: string;
   support: number;
   resistance: number;
   range: string;
