@@ -45,11 +45,7 @@ type PatternCheck = {
   rsiValue: number | null;
   macd: number;
   macdSignal: number;
-  ema12: number;
-  ema20: number;
-  ema26: number;
-  ema50: number;
-  ema200: number;
+  emaValues: Array<{ period: number; value: number }>;
   emaStructure: string;
   support: number;
   resistance: number;
@@ -62,19 +58,15 @@ function rangeHighSafe(candles: Candle[]): number {
   return Math.max(...candles.map(c => c.high));
 }
 
-function calculate(candles: Candle[]): PatternCheck {
+function calculate(candles: Candle[], interval: string): PatternCheck {
   const closes = candles.map(c => c.close);
+  const emaPeriods: Record<string, number[]> = { "5m": [9,20,50,100,200], "15m": [10,21,50,100,200], "1h": [20,50,100,200,400], "4h": [21,55,100,200,400] };
+  const selectedEmaPeriods = emaPeriods[interval] ?? emaPeriods["15m"];
+  const emaValues = selectedEmaPeriods.map(period => ({ period, value: ema(closes, period).at(-1) ?? closes.at(-1) ?? 0 }));
   const fast = ema(closes, 12), slow = ema(closes, 26);
   const macdLine = fast.map((value, i) => value - slow[i]);
   const signal = ema(macdLine, 9);
   const last = candles[candles.length - 1];
-  const ema12 = fast.at(-1) ?? last.close;
-  const ema20Series = ema(closes, 20);
-  const ema26 = slow.at(-1) ?? last.close;
-  const ema50Series = ema(closes, 50);
-  const ema20 = ema20Series.at(-1) ?? last.close;
-  const ema50 = ema50Series.at(-1) ?? last.close;
-  const ema200 = ema(closes, 200).at(-1) ?? last.close;
   const rsiValue = rsi(closes);
   const tr = candles.slice(1).map((c, i) => Math.max(c.high - c.low, Math.abs(c.high - candles[i].close), Math.abs(c.low - candles[i].close)));
   const recentTR = tr.slice(-14);
@@ -194,12 +186,23 @@ function calculate(candles: Candle[]): PatternCheck {
     else if (compactPause && bearishFlag) chartPattern = { name: "Drapeau / fanion baissier", direction: "baissière", level: pauseLow };
   }
 
-  // La cassure de range reste disponible si aucun double sommet / creux n'est confirmé.
-  const priorRange = candles.slice(-21, -1);
-  const rangeHigh = Math.max(...priorRange.map(c => c.high));
-  const rangeLow = Math.min(...priorRange.map(c => c.low));
-  const bullishBreakout = priorRange.length === 20 && last.close > rangeHigh;
-  const bearishBreakout = priorRange.length === 20 && last.close < rangeLow;
+  // Même méthode que le graphique : 20 bougies de consolidation puis 10 bougies d'observation.
+  const rangeBase = candles.slice(-30, -10);
+  const rangeLater = candles.slice(-10);
+  const rangeHigh = rangeBase.length ? Math.max(...rangeBase.map(c => c.high)) : 0;
+  const rangeLow = rangeBase.length ? Math.min(...rangeBase.map(c => c.low)) : 0;
+  const rangeHeight = rangeHigh - rangeLow;
+  const averageRangeCandle = rangeBase.reduce((sum, c) => sum + c.high - c.low, 0) / Math.max(1, rangeBase.length);
+  const rangeTolerance = Math.max(averageRangeCandle * 0.35, rangeHeight * 0.08);
+  const upperTests = rangeBase.filter(c => Math.abs(c.high - rangeHigh) <= rangeTolerance).length;
+  const lowerTests = rangeBase.filter(c => Math.abs(c.low - rangeLow) <= rangeTolerance).length;
+  const horizontalRange = rangeBase.length === 20
+    && Math.abs(rangeBase[19].high - rangeBase[0].high) <= rangeHeight * 0.35
+    && Math.abs(rangeBase[19].low - rangeBase[0].low) <= rangeHeight * 0.35;
+  const validRange = rangeHeight > 0 && upperTests >= 2 && lowerTests >= 2 && horizontalRange && rangeHeight >= averageRangeCandle * 2;
+  const firstRangeBreak = validRange ? rangeLater.find(c => c.close > rangeHigh || c.close < rangeLow) : undefined;
+  const bullishBreakout = Boolean(firstRangeBreak && firstRangeBreak.close > rangeHigh);
+  const bearishBreakout = Boolean(firstRangeBreak && firstRangeBreak.close < rangeLow);
   const rangeBreakout = bullishBreakout || bearishBreakout;
   const rangeLevel = bullishBreakout ? rangeHigh : bearishBreakout ? rangeLow : null;
   const detected = Boolean(chartPattern) || rangeBreakout;
@@ -210,8 +213,9 @@ function calculate(candles: Candle[]): PatternCheck {
   const macd = macdLine.at(-1) ?? 0;
   const macdSignal = signal.at(-1) ?? 0;
   const histogram = macd - macdSignal;
-  const emaUp = last.close > ema12 && ema12 > ema20 && ema20 > ema26 && ema26 > ema50 && ema50 > ema200;
-  const emaDown = last.close < ema12 && ema12 < ema20 && ema20 < ema26 && ema26 < ema50 && ema50 < ema200;
+  const orderedEma = emaValues.map(item => item.value);
+  const emaUp = last.close > orderedEma[0] && orderedEma.every((value, index) => index === 0 || orderedEma[index - 1] > value);
+  const emaDown = last.close < orderedEma[0] && orderedEma.every((value, index) => index === 0 || orderedEma[index - 1] < value);
   const emaStructure = emaUp ? "Alignement haussier des cinq EMA" : emaDown ? "Alignement baissier des cinq EMA" : "Alignement mixte des cinq EMA";
   const rsiCompatible = direction === "haussière" ? rsiValue !== null && rsiValue > 50 : direction === "baissière" ? rsiValue !== null && rsiValue < 50 : false;
   const macdCompatible = direction === "haussière" ? macd > macdSignal && histogram > 0 : direction === "baissière" ? macd < macdSignal && histogram < 0 : false;
@@ -220,7 +224,7 @@ function calculate(candles: Candle[]): PatternCheck {
   const confirmations: Confirmation[] = direction ? [
     { label: "RSI (14)", ok: rsiCompatible, detail: rsiValue === null ? "Données insuffisantes" : `RSI à ${rsiValue.toFixed(2)} · seuil directionnel 50` },
     { label: "MACD", ok: macdCompatible, detail: `MACD ${fmt(macd)} · signal ${fmt(macdSignal)}` },
-    { label: "Cinq EMA", ok: emaCompatible, detail: `${emaStructure} · EMA 12 / 20 / 26 / 50 / 200` }
+    { label: "Cinq EMA", ok: emaCompatible, detail: `${emaStructure} · EMA ${selectedEmaPeriods.join(" / ")}` }
   ] : [];
   let retestState: PatternCheck["retestState"] = "NON OBSERVÉ";
   if (detected && direction && breakoutLevel !== null) {
@@ -239,13 +243,14 @@ function calculate(candles: Candle[]): PatternCheck {
     }
   }
   const indicatorsOk = confirmations.length > 0 && confirmations.every(item => item.ok);
-  const status = !detected ? "EN ATTENTE" : retestState === "INVALIDÉ" || !indicatorsOk ? "INVALIDÉE" : retestState === "CONFIRMÉ" ? "VALIDÉE" : "EN ATTENTE";
+  // Une divergence d’indicateur ne détruit pas une figure : seule une réintégration du niveau l’invalide.
+  const status = !detected ? "EN ATTENTE" : retestState === "INVALIDÉ" ? "INVALIDÉE" : retestState === "CONFIRMÉ" && indicatorsOk ? "VALIDÉE" : "EN ATTENTE";
   const recent = candles.slice(-60);
   const support = Math.min(...recent.map(c => c.low));
   const resistance = Math.max(...recent.map(c => c.high));
   const range = (rangeHigh - rangeLow) / Math.max(last.close, 1e-12) <= 0.015 ? "Amplitude récente relativement resserrée" : "Amplitude récente plus étendue";
 
-  return { detected, direction, name: patternName, status, confirmations, price: last.close, ema12, ema20, ema26, ema50, ema200, emaStructure, rsiValue, macd, macdSignal, support, resistance, range, breakoutLevel, retestState };
+  return { detected, direction, name: patternName, status, confirmations, price: last.close, emaValues, emaStructure, rsiValue, macd, macdSignal, support, resistance, range, breakoutLevel, retestState };
 }
 
 function fmt(value: number | null) {
@@ -264,12 +269,13 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
       try {
         setLoading(true);
         setError("");
-        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=200`);
+        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=600`);
         if (!response.ok) throw new Error("Données de chandeliers indisponibles");
         const rows = await response.json();
         const candles: Candle[] = rows.filter((row: (string | number)[]) => Number(row[6]) < Date.now()).map((row: (string | number)[]) => ({ time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) }));
-        if (active && candles.length >= 50) setSnapshot({ candles, updatedAt: new Date() });
-        else if (active) throw new Error("Historique insuffisant pour calculer les indicateurs");
+        const requiredHistory = interval === "1h" || interval === "4h" ? 405 : 205;
+        if (active && candles.length >= requiredHistory) setSnapshot({ candles, updatedAt: new Date() });
+        else if (active) throw new Error(`Historique insuffisant : ${requiredHistory} bougies clôturées sont nécessaires pour stabiliser les EMA de ce timeframe.`);
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "Erreur de lecture des données");
       } finally {
@@ -281,7 +287,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
     return () => { active = false; window.clearInterval(timer); };
   }, [symbol, interval]);
 
-  const result = useMemo(() => snapshot ? calculate(snapshot.candles) : null, [snapshot]);
+  const result = useMemo(() => snapshot ? calculate(snapshot.candles, interval) : null, [snapshot, interval]);
   return (
     <section className="panel technical-panel">
       <div className="panel-head"><div><span className="muted">MOTEUR PÉDAGOGIQUE</span><h3>Analyse technique · {symbol}</h3></div><Activity size={20} className="blue"/></div>
@@ -291,7 +297,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
         <div className="technical-summary"><span className="muted">LECTURE DES CINQ EMA</span><b>{result.emaStructure}</b><p>{result.range}. Les cinq moyennes sont calculées séparément sur l’unité de temps sélectionnée.</p></div>
         <div className={`pattern-validation pattern-${result.status.toLowerCase().replace(" ", "-")}`}>
           <div className="pattern-validation-head">
-            <div><span className="muted">DÉTECTION DE FIGURE</span><b>{result.detected ? result.name : "Aucune figure confirmée"}</b></div>
+            <div><span className="muted">DÉTECTION DE FIGURE</span><b>{result.detected ? result.name : "Aucune figure / cassure confirmée"}</b></div>
             <strong>{result.status}</strong>
           </div>
           {result.detected ? <>
@@ -304,24 +310,20 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
                 <strong>{item.ok ? "Cohérent" : "Contradiction"}</strong>
               </div>)}
             </div>
-            <p className="pattern-rule">Règle stricte : un seul critère contradictoire suffit à invalider la configuration.</p>
+            <p className="pattern-rule">Les indicateurs apportent une confluence descriptive. Une divergence n’invalide pas à elle seule la figure ; une réintégration du niveau de cassure peut l’invalider.</p>
           </> : <p className="pattern-direction">Le moteur attend une figure confirmée et, pour les doubles sommets / creux, une cassure de la ligne de cou.</p>}
         </div>
         <div className="technical-grid">
           <div className="technical-metric"><span>Dernier cours</span><b>{fmt(result.price)}</b></div>
           <div className="technical-metric"><span>RSI (14)</span><b>{result.rsiValue?.toFixed(2) ?? "—"}</b><small>Momentum</small></div>
-          <div className="technical-metric"><span>EMA 12</span><b>{fmt(result.ema12)}</b></div>
-          <div className="technical-metric"><span>EMA 20</span><b>{fmt(result.ema20)}</b></div>
-          <div className="technical-metric"><span>EMA 26</span><b>{fmt(result.ema26)}</b></div>
-          <div className="technical-metric"><span>EMA 50</span><b>{fmt(result.ema50)}</b></div>
-          <div className="technical-metric"><span>EMA 200</span><b>{fmt(result.ema200)}</b></div>
+          {result.emaValues.map(item=><div className="technical-metric" key={item.period}><span>EMA {item.period}</span><b>{fmt(item.value)}</b><small>Paramètre du timeframe {interval}</small></div>)}
           <div className="technical-metric"><span>MACD</span><b>{fmt(result.macd)}</b><small>Signal : {fmt(result.macdSignal)}</small></div>
           <div className="technical-metric"><span>Support observé</span><b>{fmt(result.support)}</b><small>60 dernières bougies</small></div>
           <div className="technical-metric"><span>Résistance observée</span><b>{fmt(result.resistance)}</b><small>60 dernières bougies</small></div>
         </div>
         <div className="technical-foot"><span>Données publiques Binance · {snapshot?.updatedAt.toLocaleTimeString("fr-FR")}</span><button onClick={() => window.location.reload()} aria-label="Actualiser la page"><RefreshCw size={14}/> Actualiser</button></div>
       </>}
-      <p className="technical-disclaimer">Indicateurs calculés à partir des 200 dernières bougies. Les supports et résistances affichés sont des extrêmes de période, pas des niveaux garantis. Ces informations sont uniquement pédagogiques.</p>
+      <p className="technical-disclaimer">Indicateurs calculés à partir des 600 dernières bougies, avec un historique adapté aux EMA les plus longues du timeframe. Les supports et résistances affichés sont des extrêmes de période, pas des niveaux garantis. Ces informations sont uniquement pédagogiques.</p>
     </section>
   );
 }
