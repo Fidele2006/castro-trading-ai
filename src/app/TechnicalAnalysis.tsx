@@ -30,7 +30,7 @@ function rsi(values: number[], period = 14): number | null {
     avgGain = (avgGain * (period - 1) + Math.max(change, 0)) / period;
     avgLoss = (avgLoss * (period - 1) + Math.max(-change, 0)) / period;
   }
-  if (avgLoss === 0) return 100;
+  if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
   return 100 - 100 / (1 + avgGain / avgLoss);
 }
 
@@ -190,8 +190,8 @@ function calculate(candles: Candle[]): PatternCheck {
     const compactPause = impulseSize > atr * 3 && pauseRange < impulseSize * 0.65;
     const bullishFlag = impulseMove > 0 && last.close > pauseHigh && previousClose <= pauseHigh;
     const bearishFlag = impulseMove < 0 && last.close < pauseLow && previousClose >= pauseLow;
-    if (compactPause && recentCross(pauseHigh, "haussière") >= 0) chartPattern = { name: "Drapeau / fanion haussier", direction: "haussière", level: pauseHigh };
-    else if (compactPause && recentCross(pauseLow, "baissière") >= 0) chartPattern = { name: "Drapeau / fanion baissier", direction: "baissière", level: pauseLow };
+    if (compactPause && bullishFlag) chartPattern = { name: "Drapeau / fanion haussier", direction: "haussière", level: pauseHigh };
+    else if (compactPause && bearishFlag) chartPattern = { name: "Drapeau / fanion baissier", direction: "baissière", level: pauseLow };
   }
 
   // La cassure de range reste disponible si aucun double sommet / creux n'est confirmé.
