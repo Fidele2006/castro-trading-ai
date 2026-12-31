@@ -245,7 +245,7 @@ function calculate(candles: Candle[]): PatternCheck {
   const resistance = Math.max(...recent.map(c => c.high));
   const range = (rangeHigh - rangeLow) / Math.max(last.close, 1e-12) <= 0.015 ? "Amplitude récente relativement resserrée" : "Amplitude récente plus étendue";
 
-  return { detected, direction, name: patternName, status, confirmations, price: last.close, ema12, ema20, ema26, ema50, ema200, rsiValue, macd, macdSignal, support, resistance, range, breakoutLevel, retestState };
+  return { detected, direction, name: patternName, status, confirmations, price: last.close, ema12, ema20, ema26, ema50, ema200, emaStructure, rsiValue, macd, macdSignal, support, resistance, range, breakoutLevel, retestState };
 }
 
 function fmt(value: number | null) {
