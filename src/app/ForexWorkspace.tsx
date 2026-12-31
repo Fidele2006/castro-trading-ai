@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowLeft, CandlestickChart, Clock3, Info, Layers3, Search, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Clock3, Info, Layers3, Search, ShieldCheck } from "lucide-react";
 import TradingViewChart from "./TradingViewChart";
 
 const pairs = [
