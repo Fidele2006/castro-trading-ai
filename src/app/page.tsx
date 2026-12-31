@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity, BookOpen, CandlestickChart, CircleHelp, Compass, Layers3, Menu, Search, ShieldCheck, TrendingUp } from "lucide-react";
 import MarketChart from "./MarketChart";
 import TechnicalAnalysis from "./TechnicalAnalysis";
+import MultiTimeframeConfluence from "./MultiTimeframeConfluence";
 type Market = { symbol: string; baseAsset: string; price: number };
 const periods = [{label:"M5",value:"5m"},{label:"M15",value:"15m"},{label:"H1",value:"1h"},{label:"H4",value:"4h"}];
 export default function Home() {
@@ -15,6 +16,7 @@ export default function Home() {
  <div className="analysis-page-heading"><div><div className="eyebrow">ESPACE D’ANALYSE • FRANÇAIS</div><h1>Analyse technique</h1><p>Étudie le graphique en grand format, puis retrouve les indicateurs et la lecture de structure en dessous.</p></div><button className="back-dashboard" onClick={()=>setSection("Vue générale")}><Compass size={16}/> Retour au tableau de bord</button></div>
  <div className="panel analysis-chart-full"><div className="panel-head"><div><span className="muted">GRAPHIQUE ANNOTÉ · FORMAT PAYSAGE</span><h3>{selected?selected.baseAsset+"/USDT":"Sélectionne un actif"} <span className="tag">{periods.find(p=>p.value===period)?.label}</span></h3></div><span className="live-pill">● LIVE</span></div>{asset&&!error?<MarketChart key={asset+period} symbol={asset} interval={period}/>:<div className="chart-empty">{loading?"Chargement des marchés…":"Aucun actif dans cette plage de prix."}</div>}<div className="chart-legend"><span><i className="green-dot"/> Bougie haussière</span><span><i className="red-dot"/> Bougie baissière</span><span>Bougies et niveaux calculés</span></div><p className="attribution">Bougies publiques Binance · annotations pédagogiques.</p></div>
  <div className="technical-section analysis-results"><TechnicalAnalysis symbol={asset} interval={period}/></div>
+ <div className="technical-section"><MultiTimeframeConfluence key={asset} symbol={asset}/></div>
  <div className="disclaimer"><ShieldCheck size={19}/><p><b>Information importante</b><br/>Analyse strictement pédagogique. Les indicateurs et figures décrivent des données historiques et ne constituent pas une recommandation d’achat ou de vente. Une cassure peut être invalidée.</p></div>
  </div>) : (<><div className="welcome"><div><div className="eyebrow">TABLEAU DE BORD • FRANÇAIS</div><h1>Bienvenue sur CASTRO.</h1><p>Explore les marchés crypto et étudie les structures de prix en temps réel.</p></div><div className="welcome-icon"><TrendingUp size={30}/></div></div>
  <div className="section-head"><div><h2>Marchés filtrés</h2><p>Paires Binance Spot/USDT entre 0,01000 et 0,10000 USDT. Graphiques en chandeliers avec annotations pédagogiques.</p></div><span className="market-count">{loading?"Actualisation…":markets.length+" actifs"}</span></div>
