@@ -51,7 +51,7 @@ type PatternCheck = {
   resistance: number;
   range: string;
   breakoutLevel: number | null;
-  retestState: "NON OBSERVÉ" | "EN ATTENTE" | "OBSERVÉ" | "CONFIRMÉ" | "INVALIDÉ";
+  retestState: "NON OBSERVÉ" | "EN ATTENTE" | "EN COURS" | "CONFIRMÉ" | "INVALIDÉ";
 };
 
 function rangeHighSafe(candles: Candle[]): number {
@@ -231,19 +231,34 @@ function calculate(candles: Candle[], interval: string): PatternCheck {
     const crossIndex = recentCross(breakoutLevel, direction);
     if (crossIndex >= 0) {
       const later = candles.slice(crossIndex + 1);
-      const backInside = later.some(c => direction === "haussière" ? c.close <= breakoutLevel : c.close >= breakoutLevel);
-      const retest = later.find(c => direction === "haussière" ? c.low <= breakoutLevel && c.close > breakoutLevel : c.high >= breakoutLevel && c.close < breakoutLevel);
-      if (backInside) retestState = "INVALIDÉ";
-      else if (retest) {
-        const candleConfirmed = direction === "haussière"
-          ? retest.close > retest.open && retest.close > breakoutLevel
-          : retest.close < retest.open && retest.close < breakoutLevel;
-        retestState = candleConfirmed ? "CONFIRMÉ" : "OBSERVÉ";
-      } else retestState = "EN ATTENTE";
+      const isRangeBreakout = !chartPattern && rangeBreakout;
+      // Une réintégration temporaire de l'ancienne zone correspond au pullback,
+      // pas à une invalidation automatique.
+      const invalidationLevel = isRangeBreakout
+        ? (direction === "haussière" ? rangeLow : rangeHigh)
+        : breakoutLevel + (direction === "haussière" ? -1.5 : 1.5) * atr;
+      const structurallyBroken = later.some(c =>
+        direction === "haussière" ? c.close < invalidationLevel : c.close > invalidationLevel
+      );
+      const tolerance = Math.max(atr * 0.15, Math.abs(breakoutLevel) * 0.0005);
+      const retestIndex = later.findIndex(c =>
+        direction === "haussière" ? c.low <= breakoutLevel + tolerance : c.high >= breakoutLevel - tolerance
+      );
+      if (structurallyBroken) {
+        retestState = "INVALIDÉ";
+      } else if (retestIndex >= 0) {
+        const reaction = later.slice(retestIndex + 1).at(-1) ?? later[retestIndex];
+        const reactionConfirmed = direction === "haussière"
+          ? reaction.close > breakoutLevel && reaction.close > reaction.open
+          : reaction.close < breakoutLevel && reaction.close < reaction.open;
+        retestState = reactionConfirmed ? "CONFIRMÉ" : "EN COURS";
+      } else {
+        retestState = "EN ATTENTE";
+      }
     }
   }
   const indicatorsOk = confirmations.length > 0 && confirmations.every(item => item.ok);
-  // Une divergence d’indicateur ne détruit pas une figure : seule une réintégration du niveau l’invalide.
+  // Les indicateurs confirment la direction ; l'invalidation reste structurelle.
   const status = !detected ? "EN ATTENTE" : retestState === "INVALIDÉ" ? "INVALIDÉE" : retestState === "CONFIRMÉ" && indicatorsOk ? "VALIDÉE" : "EN ATTENTE";
   const recent = candles.slice(-60);
   const support = Math.min(...recent.map(c => c.low));
@@ -302,7 +317,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
           </div>
           {result.detected ? <>
             <p className="pattern-direction">Cassure {result.direction} détectée sur la période récente. Niveau de cassure : {result.breakoutLevel === null ? "—" : fmt(result.breakoutLevel)}.</p>
-            <div className="technical-summary"><span className="muted">SUIVI COMMUN CASSURE / PULLBACK</span><b>{result.retestState}</b><p>{result.retestState === "NON OBSERVÉ" ? "Aucune cassure récente de la limite identifiée." : result.retestState === "EN ATTENTE" ? "Cassure repérée : aucun retour sur le niveau n'est encore observé." : result.retestState === "OBSERVÉ" ? "Retour sur le niveau détecté, mais la bougie ne montre pas encore de confirmation directionnelle." : result.retestState === "CONFIRMÉ" ? "Retour sur le niveau et réaction de bougie cohérente observés." : "Une clôture est revenue de l'autre côté du niveau : la configuration est invalidée."}</p></div>
+            <div className="technical-summary"><span className="muted">SUIVI COMMUN CASSURE / PULLBACK</span><b>{result.retestState}</b><p>{result.retestState === "NON OBSERVÉ" ? "Aucune cassure récente de la limite identifiée." : result.retestState === "EN ATTENTE" ? "Cassure repérée : aucun retour sur le niveau n'est encore observé." : result.retestState === "EN COURS" ? "Le prix teste ou réintègre temporairement l’ancienne zone : le pullback reste en cours, sans invalidation automatique." : result.retestState === "CONFIRMÉ" ? "Le prix a retesté le niveau puis clôturé à nouveau dans le sens de la cassure." : "La clôture a franchi la borne structurelle d’invalidation : la configuration est invalidée."}</p></div>
             <div className="confirmation-list">
               {result.confirmations.map(item => <div className="confirmation-row" key={item.label}>
                 <span className={item.ok ? "confirmation-dot is-ok" : "confirmation-dot is-fail"} />
@@ -310,7 +325,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
                 <strong>{item.ok ? "Cohérent" : "Contradiction"}</strong>
               </div>)}
             </div>
-            <p className="pattern-rule">Les indicateurs apportent une confluence descriptive. Une divergence n’invalide pas à elle seule la figure ; une réintégration du niveau de cassure peut l’invalider.</p>
+            <p className="pattern-rule">Chaque timeframe est analysé indépendamment. Les EMA, le MACD et le RSI confirment ou contredisent la direction de la figure. Un retour dans l’ancienne zone peut être un pullback ; l’invalidation dépend d’une clôture au-delà de la borne structurelle.</p>
           </> : <p className="pattern-direction">Le moteur attend une figure confirmée et, pour les doubles sommets / creux, une cassure de la ligne de cou.</p>}
         </div>
         <div className="technical-grid">
