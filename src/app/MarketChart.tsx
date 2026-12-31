@@ -29,6 +29,70 @@ type Overlay = {
 
 const intervals: Record<string, string> = { "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h" };
 
+type ChartDrawing = {
+  name: string;
+  lines: Array<{ startTime: UTCTimestamp; startPrice: number; endTime: UTCTimestamp; endPrice: number; label: string; color: string }>;
+};
+
+function detectChartDrawing(candles: Candle[]): ChartDrawing | null {
+  if (candles.length < 35) return null;
+  const data = candles.slice(-100);
+  const highs: number[] = [];
+  const lows: number[] = [];
+  for (let i = 2; i < data.length - 2; i++) {
+    if ([1, 2].every(n => data[i].high > data[i - n].high && data[i].high >= data[i + n].high)) highs.push(i);
+    if ([1, 2].every(n => data[i].low < data[i - n].low && data[i].low <= data[i + n].low)) lows.push(i);
+  }
+  const avgRange = data.slice(-20).reduce((sum, c) => sum + c.high - c.low, 0) / 20;
+  const tolerance = Math.max(avgRange * 0.8, data[data.length - 1].close * 0.0015);
+  const line = (a: number, priceA: number, b: number, priceB: number, label: string, color: string) => ({
+    startTime: data[a].time, startPrice: priceA, endTime: data[b].time, endPrice: priceB, label, color
+  });
+
+  // Double top: two nearby peaks and the neckline between them.
+  if (highs.length >= 2) {
+    const a = highs[highs.length - 2], b = highs[highs.length - 1];
+    if (b - a >= 8 && b - a <= 60 && Math.abs(data[a].high - data[b].high) <= tolerance) {
+      const neckline = Math.min(...data.slice(a + 1, b).map(c => c.low));
+      const n = data.slice(a + 1, b).findIndex(c => c.low === neckline) + a + 1;
+      return { name: "Double sommet", lines: [
+        line(a, data[a].high, b, data[b].high, "Sommets", "#d28b24"),
+        line(n, neckline, data.length - 1, neckline, "Ligne de cou", "#2563eb")
+      ]};
+    }
+  }
+
+  // Double bottom: two nearby troughs and the neckline between them.
+  if (lows.length >= 2) {
+    const a = lows[lows.length - 2], b = lows[lows.length - 1];
+    if (b - a >= 8 && b - a <= 60 && Math.abs(data[a].low - data[b].low) <= tolerance) {
+      const neckline = Math.max(...data.slice(a + 1, b).map(c => c.high));
+      const n = data.slice(a + 1, b).findIndex(c => c.high === neckline) + a + 1;
+      return { name: "Double creux", lines: [
+        line(a, data[a].low, b, data[b].low, "Creux", "#16a37a"),
+        line(n, neckline, data.length - 1, neckline, "Ligne de cou", "#2563eb")
+      ]};
+    }
+  }
+
+  // Triangle: descending highs and ascending lows.
+  if (highs.length >= 3 && lows.length >= 3) {
+    const h1 = highs[highs.length - 3], h2 = highs[highs.length - 1];
+    const l1 = lows[lows.length - 3], l2 = lows[lows.length - 1];
+    const descending = data[h2].high < data[h1].high - tolerance * 0.25;
+    const ascending = data[l2].low > data[l1].low + tolerance * 0.25;
+    if (descending && ascending) {
+      return { name: "Triangle symétrique", lines: [
+        line(h1, data[h1].high, data.length - 1, data[h2].high, "Résistance oblique", "#d28b24"),
+        line(l1, data[l1].low, data.length - 1, data[l2].low, "Support oblique", "#2563eb")
+      ]};
+    }
+  }
+  return null;
+}
+
+
+
 function analyseRange(candles: Candle[]): Overlay | null {
   if (candles.length < 35) return null;
   // Base pédagogique : 20 bougies de consolidation suivies de 10 bougies d'observation.
@@ -98,6 +162,7 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState("Chargement des bougies…");
   const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [chartDrawing, setChartDrawing] = useState<ChartDrawing | null>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [, setViewportVersion] = useState(0);
 
@@ -125,6 +190,7 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
         if (!active || next.length < 25) return;
         setCandles(next);
         setOverlay(analyseRange(next));
+        setChartDrawing(detectChartDrawing(next));
         setStatus("ready");
       } catch (error) {
         if (active) {
@@ -203,17 +269,32 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
     : null;
   const rangeVisible = priceY !== null && bottomY !== null;
   const drawingStartX = startX === null ? 0 : Math.max(0, startX);
+  const projectedLines = (chartDrawing?.lines ?? []).map(item => ({
+    ...item,
+    x1: chartRef.current?.timeScale().timeToCoordinate(item.startTime) ?? null,
+    x2: chartRef.current?.timeScale().timeToCoordinate(item.endTime) ?? null,
+    y1: seriesRef.current?.priceToCoordinate(item.startPrice) ?? null,
+    y2: seriesRef.current?.priceToCoordinate(item.endPrice) ?? null
+  })).filter(item => item.x1 !== null && item.x2 !== null && item.y1 !== null && item.y2 !== null);
 
   return (
     <div className="market-chart-shell">
       <div ref={host} className="market-chart" aria-label={`Graphique en chandeliers ${symbol}, unité ${interval}`} />
-      {rangeVisible && dimensions.width > 0 && (
+      {(rangeVisible || projectedLines.length > 0) && dimensions.width > 0 && (
         <svg className="chart-drawings" width={dimensions.width} height={dimensions.height} aria-hidden="true">
-          <rect x={drawingStartX} y={Math.min(priceY!, bottomY!)} width={Math.max(0, dimensions.width - drawingStartX - 58)} height={Math.abs(bottomY! - priceY!)} fill="#2563eb" fillOpacity="0.07" stroke="#2563eb" strokeDasharray="5 4" />
-          <line x1={drawingStartX} x2={dimensions.width - 58} y1={priceY!} y2={priceY!} stroke="#d28b24" strokeWidth="1.5" />
-          <line x1={startX!} x2={dimensions.width - 58} y1={bottomY!} y2={bottomY!} stroke="#2563eb" strokeWidth="1.5" />
-          <text x={drawingStartX + 6} y={Math.max(13, priceY! - 7)} fill="#a66a12" fontSize="10">Résistance</text>
-          <text x={startX! + 6} y={Math.min(dimensions.height - 8, bottomY! + 14)} fill="#2563eb" fontSize="10">Support</text>
+          {rangeVisible && <>
+            <rect x={drawingStartX} y={Math.min(priceY!, bottomY!)} width={Math.max(0, dimensions.width - drawingStartX - 58)} height={Math.abs(bottomY! - priceY!)} fill="#2563eb" fillOpacity="0.07" stroke="#2563eb" strokeDasharray="5 4" />
+            <line x1={drawingStartX} x2={dimensions.width - 58} y1={priceY!} y2={priceY!} stroke="#d28b24" strokeWidth="1.5" />
+            <line x1={startX!} x2={dimensions.width - 58} y1={bottomY!} y2={bottomY!} stroke="#2563eb" strokeWidth="1.5" />
+            <text x={drawingStartX + 6} y={Math.max(13, priceY! - 7)} fill="#a66a12" fontSize="10">Résistance</text>
+            <text x={startX! + 6} y={Math.min(dimensions.height - 8, bottomY! + 14)} fill="#2563eb" fontSize="10">Support</text>
+          </>}
+          {projectedLines.map((item, index) => (
+            <g key={item.label + index}>
+              <line x1={item.x1!} y1={item.y1!} x2={item.x2!} y2={item.y2!} stroke={item.color} strokeWidth="2" strokeDasharray={item.label.includes("cou") ? "5 3" : "0"} />
+              <text x={Math.min(dimensions.width - 150, Math.max(4, item.x2! - 70))} y={Math.max(14, item.y2! - 7)} fill={item.color} fontSize="10" fontWeight="700">{item.label}</text>
+            </g>
+          ))}
           {eventX !== null && eventY !== null && (
             <>
               <circle cx={eventX} cy={eventY} r="5" fill="#2563eb" stroke="#fff" strokeWidth="2" />
@@ -225,6 +306,7 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
       <div className={`chart-connection ${status === "ready" ? "live" : status === "error" ? "error" : "reconnecting"}`}>
         <span />{status === "ready" ? "Données actualisées" : status === "error" ? message : "Chargement…"}
       </div>
+      {chartDrawing && <div className="chart-range-caption"><b>Configuration tracée : {chartDrawing.name}</b></div>}
       {overlay && <div className="chart-range-caption">
         <b>Range pédagogique</b>
         <span>Résistance : {overlay.top.toPrecision(6)}</span>
