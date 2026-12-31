@@ -30,40 +30,63 @@ type Overlay = {
 const intervals: Record<string, string> = { "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h" };
 
 function analyseRange(candles: Candle[]): Overlay | null {
-  if (candles.length < 25) return null;
-  const last = candles[candles.length - 1];
-  const previous = candles[candles.length - 2];
-  const range = candles.slice(-21, -1);
-  const top = Math.max(...range.map(c => c.high));
-  const bottom = Math.min(...range.map(c => c.low));
-  const averageRange = range.slice(-14).reduce((sum, c) => sum + c.high - c.low, 0) / 14;
+  if (candles.length < 35) return null;
+  // Base pédagogique : 20 bougies de consolidation suivies de 10 bougies d'observation.
+  const base = candles.slice(-30, -10);
+  const later = candles.slice(-10);
+  const top = Math.max(...base.map(c => c.high));
+  const bottom = Math.min(...base.map(c => c.low));
+  const height = top - bottom;
+  if (!(height > 0)) return null;
+
+  const avgCandle = base.reduce((sum, c) => sum + c.high - c.low, 0) / base.length;
+  const tolerance = Math.max(avgCandle * 0.35, height * 0.08);
+  const upperTests = base.filter(c => Math.abs(c.high - top) <= tolerance).length;
+  const lowerTests = base.filter(c => Math.abs(c.low - bottom) <= tolerance).length;
+  const highSlope = base[base.length - 1].high - base[0].high;
+  const lowSlope = base[base.length - 1].low - base[0].low;
+  const horizontal = Math.abs(highSlope) <= height * 0.35 && Math.abs(lowSlope) <= height * 0.35;
+  const validRange = upperTests >= 2 && lowerTests >= 2 && horizontal && height >= avgCandle * 2;
+  if (!validRange) return null;
+
   let event: Overlay["event"] = "Aucune cassure";
   let eventTime: UTCTimestamp | null = null;
   let eventPrice: number | null = null;
+  const firstBreakIndex = later.findIndex(c => c.close > top || c.close < bottom);
 
-  if (last.close > top && previous.close <= top) {
-    event = last.close - top > averageRange ? "Mouvement étendu" : "Cassure récente";
-    eventTime = last.time;
-    eventPrice = last.close;
-  } else if (last.close < bottom && previous.close >= bottom) {
-    event = last.close - bottom < -averageRange ? "Mouvement étendu" : "Cassure récente";
-    eventTime = last.time;
-    eventPrice = last.close;
-  } else if (previous.close > top && last.low <= top && last.close > top) {
-    event = "Pullback observé";
-    eventTime = last.time;
-    eventPrice = top;
-  } else if (previous.close < bottom && last.high >= bottom && last.close < bottom) {
-    event = "Pullback observé";
-    eventTime = last.time;
-    eventPrice = bottom;
-  } else if ((previous.close > top && last.close <= top) || (previous.close < bottom && last.close >= bottom)) {
-    event = "Réintégration du range";
-    eventTime = last.time;
-    eventPrice = last.close;
+  if (firstBreakIndex >= 0) {
+    const breakout = later[firstBreakIndex];
+    const bullish = breakout.close > top;
+    const level = bullish ? top : bottom;
+    eventTime = breakout.time;
+    eventPrice = breakout.close;
+    event = "Cassure récente";
+
+    const after = later.slice(firstBreakIndex + 1);
+    const retestIndex = after.findIndex(c =>
+      bullish
+        ? c.low <= level + tolerance && c.close > level
+        : c.high >= level - tolerance && c.close < level
+    );
+    if (retestIndex >= 0) {
+      const retest = after[retestIndex];
+      const confirmed = bullish
+        ? retest.close > retest.open && retest.close > level
+        : retest.close < retest.open && retest.close < level;
+      event = confirmed ? "Pullback observé" : "Pullback observé";
+      eventTime = retest.time;
+      eventPrice = level;
+    } else if (after.some(c => bullish ? c.close <= top : c.close >= bottom)) {
+      event = "Réintégration du range";
+      const invalid = after.find(c => bullish ? c.close <= top : c.close >= bottom);
+      eventTime = invalid?.time ?? breakout.time;
+      eventPrice = invalid?.close ?? breakout.close;
+    } else if (Math.abs(breakout.close - level) > avgCandle) {
+      event = "Mouvement étendu";
+    }
   }
 
-  return { top, bottom, start: range[0].time, event, eventTime, eventPrice };
+  return { top, bottom, start: base[0].time, event, eventTime, eventPrice };
 }
 
 export default function MarketChart({ symbol, interval }: { symbol: string; interval: string }) {
