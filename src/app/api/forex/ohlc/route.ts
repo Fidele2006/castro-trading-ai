@@ -53,7 +53,8 @@ export async function GET(request: NextRequest) {
         bar.high >= bar.low &&
         bar.high >= Math.max(bar.open, bar.close) &&
         bar.low <= Math.min(bar.open, bar.close)
-      );
+      )
+      .sort((a: { time: number }, b: { time: number }) => a.time - b.time);
 
     if (bars.length < 35) {
       return NextResponse.json(
