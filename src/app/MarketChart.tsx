@@ -205,23 +205,24 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
   useEffect(() => {
     let active = true;
     setStatus("loading");
-    setMessage("Chargement des bougies Binance…");
+    setMessage("Chargement des bougies…");
     const load = async () => {
       try {
         const response = await fetch(
-          `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${intervals[interval] ?? "15m"}&limit=200`
+          `/api/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(intervals[interval] ?? "15m")}`,
+          { cache: "no-store" }
         );
-        if (!response.ok) throw new Error("Données de marché indisponibles");
-        const rows = await response.json();
-        const next: Candle[] = rows
-          .filter((row: (string | number)[]) => Number(row[6]) < Date.now())
-          .map((row: (string | number)[]) => ({
-            time: Math.floor(Number(row[0]) / 1000) as UTCTimestamp,
-            open: Number(row[1]),
-            high: Number(row[2]),
-            low: Number(row[3]),
-            close: Number(row[4]),
-            volume: Number(row[5]),
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error ?? "Données de marché indisponibles");
+        const next: Candle[] = (payload.candles ?? [])
+          .filter((row: { closeTime: number }) => Number(row.closeTime) < Date.now())
+          .map((row: { time: number; open: number; high: number; low: number; close: number; volume: number }) => ({
+            time: Math.floor(Number(row.time) / 1000) as UTCTimestamp,
+            open: Number(row.open),
+            high: Number(row.high),
+            low: Number(row.low),
+            close: Number(row.close),
+            volume: Number(row.volume),
           }));
         if (!active || next.length < 25) return;
         setCandles(next);
