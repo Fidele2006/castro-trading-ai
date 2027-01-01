@@ -1,0 +1,29 @@
+//@version=6
+indicator("CASTRO TRADING AI — Forex Range Breakout", overlay=true, max_lines_count=20, max_labels_count=20)
+
+// Prototype éducatif : détection de cassure de range à la clôture.
+// À tester d'abord sur une seule paire et un seul timeframe.
+rangeLength = input.int(20, "Période de construction du range", minval=5, maxval=200)
+secret = input.string("", "Secret webhook Vercel", confirm=true)
+
+rangeHigh = ta.highest(high[1], rangeLength)
+rangeLow = ta.lowest(low[1], rangeLength)
+validRange = not na(rangeHigh) and not na(rangeLow) and rangeHigh > rangeLow
+
+breakoutUp = validRange and barstate.isconfirmed and close > rangeHigh and close[1] <= rangeHigh
+breakoutDown = validRange and barstate.isconfirmed and close < rangeLow and close[1] >= rangeLow
+
+plot(rangeHigh, "Borne haute du range", color=color.new(color.teal, 0), linewidth=2, style=plot.style_stepline)
+plot(rangeLow, "Borne basse du range", color=color.new(color.orange, 0), linewidth=2, style=plot.style_stepline)
+
+plotshape(breakoutUp, title="Cassure haussière", style=shape.labelup, location=location.belowbar, color=color.new(color.teal, 0), text="RANGE\nBREAK ↑", textcolor=color.white, size=size.tiny)
+plotshape(breakoutDown, title="Cassure baissière", style=shape.labeldown, location=location.abovebar, color=color.new(color.orange, 0), text="RANGE\nBREAK ↓", textcolor=color.white, size=size.tiny)
+
+if breakoutUp and secret != ""
+    alert('{"secret":"' + secret + '","source":"TradingView","symbol":"' + syminfo.tickerid + '","timeframe":"' + timeframe.period + '","event":"RANGE_BREAKOUT_UP","close":' + str.tostring(close, format.mintick) + ',"rangeHigh":' + str.tostring(rangeHigh, format.mintick) + ',"rangeLow":' + str.tostring(rangeLow, format.mintick) + ',"eventTime":' + str.tostring(time_close) + '}', alert.freq_once_per_bar_close)
+
+if breakoutDown and secret != ""
+    alert('{"secret":"' + secret + '","source":"TradingView","symbol":"' + syminfo.tickerid + '","timeframe":"' + timeframe.period + '","event":"RANGE_BREAKOUT_DOWN","close":' + str.tostring(close, format.mintick) + ',"rangeHigh":' + str.tostring(rangeHigh, format.mintick) + ',"rangeLow":' + str.tostring(rangeLow, format.mintick) + ',"eventTime":' + str.tostring(time_close) + '}', alert.freq_once_per_bar_close)
+
+if barstate.islast and secret == ""
+    label.new(bar_index, high, "Configure le secret webhook avant de créer l'alerte", style=label.style_label_down, color=color.new(color.orange, 10), textcolor=color.white)
