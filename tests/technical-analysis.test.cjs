@@ -17,7 +17,13 @@ function candle(index, close = 100, high = 101, low = 99) {
   return { time: index * 60_000, open: close, high, low, close, volume: 1000 };
 }
 function flatRange() {
-  return Array.from({ length: 30 }, (_, i) => candle(i));
+  const base = Array.from({ length: 20 }, (_, i) => candle(i, 100, 100.2, 99.8));
+  base[4] = candle(4, 100.8, 101, 100.6);
+  base[5] = candle(5, 100.8, 101, 100.6);
+  base[14] = candle(14, 99.2, 99.4, 99);
+  base[15] = candle(15, 99.2, 99.4, 99);
+  const observation = Array.from({ length: 10 }, (_, i) => candle(i + 20, 100, 100.2, 99.8));
+  return [...base, ...observation];
 }
 function bullishBreakout() {
   const candles = flatRange();
