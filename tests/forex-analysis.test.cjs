@@ -67,18 +67,18 @@ test("l'analyse Forex ne dépend d'aucun indicateur EMA, RSI ou MACD", () => {
 function patternSeries(pointsHigh, pointsLow, length = 80) {
   const data = Array.from({ length }, (_, i) => candle(i, 104, 105, 103));
   for (const [i, price] of pointsHigh) {
-    data[i-2] = candle(i-2, price-2, price-1.5, price-3);
-    data[i-1] = candle(i-1, price-1, price-0.5, price-2);
-    data[i] = candle(i, price-1, price, price-2);
-    data[i+1] = candle(i+1, price-1, price-0.5, price-2);
-    data[i+2] = candle(i+2, price-2, price-1.5, price-3);
+    data[i-2] = candle(i-2, 104, price-2, 103);
+    data[i-1] = candle(i-1, 104, price-1, 103);
+    data[i] = candle(i, 104, price, 103);
+    data[i+1] = candle(i+1, 104, price-1, 103);
+    data[i+2] = candle(i+2, 104, price-2, 103);
   }
   for (const [i, price] of pointsLow) {
-    data[i-2] = candle(i-2, price+2, price+3, price+1.5);
-    data[i-1] = candle(i-1, price+1, price+2, price+0.5);
-    data[i] = candle(i, price+1, price+2, price);
-    data[i+1] = candle(i+1, price+1, price+2, price+0.5);
-    data[i+2] = candle(i+2, price+2, price+3, price+1.5);
+    data[i-2] = candle(i-2, 104, 105, price+2);
+    data[i-1] = candle(i-1, 104, 105, price+1);
+    data[i] = candle(i, 104, 105, price);
+    data[i+1] = candle(i+1, 104, 105, price+1);
+    data[i+2] = candle(i+2, 104, 105, price+2);
   }
   return data;
 }
