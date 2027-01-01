@@ -51,7 +51,7 @@ type PatternCheck = {
   resistance: number;
   range: string;
   breakoutLevel: number | null;
-  retestState: "NON OBSERVÉ" | "EN ATTENTE" | "EN COURS" | "CONFIRMÉ" | "INVALIDÉ";
+  retestState: "NON OBSERVÉ" | "EN ATTENTE" | "EN COURS" | "RÉINTÉGRATION" | "CONFIRMÉ" | "INVALIDÉ";
 };
 
 function rangeHighSafe(candles: Candle[]): number {
@@ -273,13 +273,22 @@ function calculate(candles: Candle[], interval: string): PatternCheck {
       if (structurallyBroken) {
         retestState = "INVALIDÉ";
       } else if (retestIndex >= 0) {
-        const reaction = later.slice(retestIndex + 1).at(-1) ?? later[retestIndex];
+        const afterRetest = later.slice(retestIndex + 1);
+        const reaction = afterRetest.at(-1) ?? later[retestIndex];
+        const returnedInside = later.some(c =>
+          direction === "haussière" ? c.close <= breakoutLevel : c.close >= breakoutLevel
+        );
         const reactionConfirmed = direction === "haussière"
           ? reaction.close > breakoutLevel && reaction.close > reaction.open
           : reaction.close < breakoutLevel && reaction.close < reaction.open;
-        retestState = reactionConfirmed ? "CONFIRMÉ" : "EN COURS";
+        // Même règle pour tous les actifs et timeframes : revenir dans l'ancienne zone
+        // est une réintégration, pas une invalidation. Seule la borne structurelle invalide.
+        retestState = reactionConfirmed ? "CONFIRMÉ" : returnedInside ? "RÉINTÉGRATION" : "EN COURS";
       } else {
-        retestState = "EN ATTENTE";
+        const latestReturnedInside = later.some(c =>
+          direction === "haussière" ? c.close <= breakoutLevel : c.close >= breakoutLevel
+        );
+        retestState = latestReturnedInside ? "RÉINTÉGRATION" : "EN ATTENTE";
       }
     }
   }
@@ -343,7 +352,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
           </div>
           {result.detected ? <>
             <p className="pattern-direction">Cassure {result.direction} détectée sur la période récente. Niveau de cassure : {result.breakoutLevel === null ? "—" : fmt(result.breakoutLevel)}.</p>
-            <div className="technical-summary"><span className="muted">SUIVI COMMUN CASSURE / PULLBACK</span><b>{result.retestState}</b><p>{result.retestState === "NON OBSERVÉ" ? "Aucune cassure récente de la limite identifiée." : result.retestState === "EN ATTENTE" ? "Cassure repérée : aucun retour sur le niveau n'est encore observé." : result.retestState === "EN COURS" ? "Le prix teste ou réintègre temporairement l’ancienne zone : le pullback reste en cours, sans invalidation automatique." : result.retestState === "CONFIRMÉ" ? "Le prix a retesté le niveau puis clôturé à nouveau dans le sens de la cassure." : "La clôture a franchi la borne structurelle d’invalidation : la configuration est invalidée."}</p></div>
+            <div className="technical-summary"><span className="muted">SUIVI COMMUN CASSURE / PULLBACK</span><b>{result.retestState}</b><p>{result.retestState === "NON OBSERVÉ" ? "Aucune cassure récente de la limite identifiée." : result.retestState === "EN ATTENTE" ? "Cassure repérée : aucun retour sur le niveau n'est encore observé." : result.retestState === "EN COURS" ? "Le prix teste le niveau de cassure : le pullback est en cours, sans invalidation automatique." : result.retestState === "RÉINTÉGRATION" ? "Une clôture est revenue dans l'ancienne zone. Il s'agit d'une réintégration à surveiller, pas d'une invalidation tant que la borne structurelle opposée n'est pas franchie." : result.retestState === "CONFIRMÉ" ? "Le prix a retesté le niveau puis clôturé à nouveau dans le sens de la cassure." : "La clôture a franchi la borne structurelle d'invalidation : la configuration est invalidée."}</p></div>
             <div className="confirmation-list">
               {result.confirmations.map(item => <div className="confirmation-row" key={item.label}>
                 <span className={item.ok ? "confirmation-dot is-ok" : "confirmation-dot is-fail"} />
