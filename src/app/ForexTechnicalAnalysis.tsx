@@ -62,12 +62,10 @@ export default function ForexTechnicalAnalysis({ symbol, interval }: { symbol: s
             <strong>{result.state}</strong>
           </div>
           <p className="pattern-direction">{result.detail}</p>
-          {result.rangeHigh !== null && result.rangeLow !== null &&
-            <div className="technical-grid">
-              <div className="technical-metric"><span>Borne haute du range</span><b>{result.rangeHigh.toPrecision(7)}</b></div>
-              <div className="technical-metric"><span>Borne basse du range</span><b>{result.rangeLow.toPrecision(7)}</b></div>
-            </div>
-          }
+          <div className="technical-grid">
+            <div className="technical-metric"><span>{result.rangeHigh !== null ? "Borne haute du range" : "Repère structurel haut"}</span><b>{result.structureHigh.toPrecision(7)}</b></div>
+            <div className="technical-metric"><span>{result.rangeLow !== null ? "Borne basse du range" : "Repère structurel bas"}</span><b>{result.structureLow.toPrecision(7)}</b></div>
+          </div>
         </div>
         <div className="technical-grid">
           <div className="technical-metric"><span>Dernière clôture</span><b>{result.lastPrice.toPrecision(7)}</b></div>
