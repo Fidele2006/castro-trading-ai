@@ -283,9 +283,9 @@ function calculate(candles: Candle[], interval: string): PatternCheck {
       }
     }
   }
-  const indicatorsOk = confirmations.length > 0 && confirmations.every(item => item.ok);
-  // Les indicateurs confirment la direction ; l'invalidation reste structurelle.
-  const status = !detected ? "EN ATTENTE" : retestState === "INVALIDÉ" ? "INVALIDÉE" : retestState === "CONFIRMÉ" && indicatorsOk ? "VALIDÉE" : "EN ATTENTE";
+  // Les indicateurs restent informatifs : ils ne peuvent jamais invalider une structure.
+  // Seule l'évolution du prix au-delà de la borne structurelle peut invalider la configuration.
+  const status = !detected ? "EN ATTENTE" : retestState === "INVALIDÉ" ? "INVALIDÉE" : retestState === "CONFIRMÉ" ? "VALIDÉE" : "EN ATTENTE";
   const recent = candles.slice(-60);
   const support = Math.min(...recent.map(c => c.low));
   const resistance = Math.max(...recent.map(c => c.high));
@@ -351,7 +351,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
                 <strong>{item.ok ? "Cohérent" : "Contradiction"}</strong>
               </div>)}
             </div>
-            <p className="pattern-rule">Chaque timeframe est analysé indépendamment. Les EMA, le MACD et le RSI confirment ou contredisent la direction de la figure. Un retour dans l’ancienne zone peut être un pullback ; l’invalidation dépend d’une clôture au-delà de la borne structurelle.</p>
+            <p className="pattern-rule">Chaque timeframe est analysé indépendamment. Les EMA, le MACD et le RSI apportent des confirmations ou contradictions informatives, sans jamais invalider la figure. Seule une clôture au-delà de la borne structurelle d’invalidation invalide la configuration.</p>
           </> : <p className="pattern-direction">Le moteur attend une figure confirmée et, pour les doubles sommets / creux, une cassure de la ligne de cou.</p>}
         </div>
         <div className="technical-grid">
