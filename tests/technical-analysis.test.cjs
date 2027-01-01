@@ -62,9 +62,8 @@ test("une clôture sous le range est classée comme cassure baissière", () => {
 
 test("un retour clôturé dans l'ancien range est signalé comme réintégration", () => {
   const candles = flatRange();
-  candles[28] = candle(28, 100, 101, 99);
-  candles[29] = candle(29, 102, 103, 100);
-  candles.push(candle(30, 100, 101, 99));
+  candles[28] = candle(28, 102, 103, 100);
+  candles[29] = candle(29, 100, 101, 99);
   const result = calculate(candles, "15m");
   assert.equal(result.detected, true);
   assert.equal(result.retestState, "RÉINTÉGRATION");
@@ -82,7 +81,10 @@ test("le franchissement de la borne opposée invalide structurellement le range"
 });
 
 test("une contradiction d'indicateurs ne transforme pas une structure en invalidation", () => {
-  const result = calculate(bearishBreakout(), "15m");
+  const history = Array.from({ length: 30 }, (_, i) => candle(i, 90 + i / 3, 90 + i / 3 + 0.2, 90 + i / 3 - 0.2));
+  const candles = [...history, ...flatRange()];
+  candles[candles.length - 1] = candle(candles.length - 1, 98, 100, 97);
+  const result = calculate(candles, "15m");
   assert.equal(result.detected, true);
   assert.ok(result.confirmations.some((item) => !item.ok));
   assert.notEqual(result.status, "INVALIDÉE");
