@@ -170,6 +170,32 @@ function calculate(candles: Candle[], interval: string): PatternCheck {
     else if (highSlope < 0 && Math.abs(lowSlope) < atr * 0.015 && recentCross(lowNow, "baissière") >= 0) chartPattern = { name: "Triangle descendant", direction: "baissière", level: lowNow };
   }
 
+  // Biseaux ascendants et descendants : deux bornes convergentes orientées dans le même sens.
+  // La figure n'est retenue qu'après une clôture qui franchit sa borne opposée.
+  if (!chartPattern && pivotHighs.length >= 3 && pivotLows.length >= 3) {
+    const highs = pivotHighs.slice(-4), lows = pivotLows.slice(-4);
+    const slope = (indices: number[], field: "high" | "low") => {
+      const first = indices[0], lastIndex = indices[indices.length - 1];
+      return (windowCandles[lastIndex][field] - windowCandles[first][field]) / Math.max(1, lastIndex - first);
+    };
+    const highSlope = slope(highs, "high");
+    const lowSlope = slope(lows, "low");
+    const highLast = highs[highs.length - 1];
+    const lowLast = lows[lows.length - 1];
+    const highNow = windowCandles[highLast].high + highSlope * (windowCandles.length - 1 - highLast);
+    const lowNow = windowCandles[lowLast].low + lowSlope * (windowCandles.length - 1 - lowLast);
+    const widthNow = highNow - lowNow;
+    const recentWidth = Math.max(0, windowCandles[highLast].high - windowCandles[lowLast].low);
+    const converging = widthNow > 0 && widthNow < recentWidth * 0.9 && widthNow < last.close * 0.08;
+    const risingWedge = converging && highSlope > 0 && lowSlope > highSlope;
+    const fallingWedge = converging && highSlope < 0 && lowSlope < 0 && highSlope < lowSlope;
+    if (risingWedge && recentCross(lowNow, "baissière") >= 0) {
+      chartPattern = { name: "Biseau ascendant · cassure basse", direction: "baissière", level: lowNow };
+    } else if (fallingWedge && recentCross(highNow, "haussière") >= 0) {
+      chartPattern = { name: "Biseau descendant · cassure haute", direction: "haussière", level: highNow };
+    }
+  }
+
   // Drapeau / fanion : impulsion préalable, consolidation courte et sortie de la zone.
   if (!chartPattern && candles.length >= 40) {
     const impulse = candles.slice(-30, -15);
