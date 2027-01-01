@@ -6,6 +6,7 @@ export type ForexReading = {
   trend: "Tendance haussière" | "Tendance baissière" | "Consolidation / range" | "Structure indéterminée";
   pattern: string; state: string; detail: string;
   rangeHigh: number | null; rangeLow: number | null;
+  structureHigh: number; structureLow: number;
   lastPrice: number; support: number; resistance: number; closedBars: number;
 };
 
@@ -194,7 +195,7 @@ export function analyzeForex(candles: ForexCandle[]): ForexReading {
   }
   return {
     trend,pattern:detection.pattern,state:detection.state,detail:detection.detail,
-    rangeHigh:displayHigh,rangeLow:displayLow,lastPrice:last.close,
+    rangeHigh:displayHigh,rangeLow:displayLow,structureHigh:detection.high,structureLow:detection.low,lastPrice:last.close,
     support:Math.min(...recent.map(c=>c.low)),resistance:Math.max(...recent.map(c=>c.high)),closedBars:candles.length
   };
 }
