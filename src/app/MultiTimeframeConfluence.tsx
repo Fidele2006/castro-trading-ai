@@ -48,9 +48,11 @@ export default function MultiTimeframeConfluence({ symbol }: { symbol: string })
       setError("");
       try {
         const results = await Promise.all(frames.map(async frame => {
-          const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${frame.interval}&limit=100`);
-          if (!response.ok) throw new Error("Données de confluence indisponibles");
-          return inspect(await response.json(), frame);
+          const response = await fetch(`/api/klines?symbol=${encodeURIComponent(symbol)}&interval=${frame.interval}`, { cache: "no-store" });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.error ?? "Données de confluence indisponibles");
+          const rows = (payload.candles ?? []).map((r: { time: number; open: number; high: number; low: number; close: number; volume: number; closeTime: number }) => [r.time, r.open, r.high, r.low, r.close, r.volume, r.closeTime]);
+          return inspect(rows, frame);
         }));
         if (active) setRows(results);
       } catch (e) {
