@@ -16,10 +16,10 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
       try {
         setLoading(true);
         setError("");
-        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=600`);
-        if (!response.ok) throw new Error("Données de chandeliers indisponibles");
-        const rows = await response.json();
-        const candles: Candle[] = rows.filter((row: (string | number)[]) => Number(row[6]) < Date.now()).map((row: (string | number)[]) => ({ time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]) }));
+        const response = await fetch(`/api/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`, { cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error ?? "Données de chandeliers indisponibles");
+        const candles: Candle[] = (payload.candles ?? []).filter((row: { closeTime: number }) => Number(row.closeTime) < Date.now()).map((row: { time: number; open: number; high: number; low: number; close: number; volume: number }) => ({ time: Number(row.time), open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close), volume: Number(row.volume) }));
         const requiredHistory = interval === "1h" || interval === "4h" ? 405 : 205;
         if (active && candles.length >= requiredHistory) setSnapshot({ candles, updatedAt: new Date() });
         else if (active) throw new Error(`Historique insuffisant : ${requiredHistory} bougies clôturées sont nécessaires pour stabiliser les EMA de ce timeframe.`);
@@ -68,7 +68,7 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
           <div className="technical-metric"><span>Support observé</span><b>{fmt(result.support)}</b><small>60 dernières bougies</small></div>
           <div className="technical-metric"><span>Résistance observée</span><b>{fmt(result.resistance)}</b><small>60 dernières bougies</small></div>
         </div>
-        <div className="technical-foot"><span>Données publiques Binance · {snapshot?.updatedAt.toLocaleTimeString("fr-FR")}</span><button onClick={() => window.location.reload()} aria-label="Actualiser la page"><RefreshCw size={14}/> Actualiser</button></div>
+        <div className="technical-foot"><span>Données publiques multi-fournisseurs · {snapshot?.updatedAt.toLocaleTimeString("fr-FR")}</span><button onClick={() => window.location.reload()} aria-label="Actualiser la page"><RefreshCw size={14}/> Actualiser</button></div>
       </>}
       <p className="technical-disclaimer">Indicateurs calculés à partir des 600 dernières bougies, avec un historique adapté aux EMA les plus longues du timeframe. Les supports et résistances affichés sont des extrêmes de période, pas des niveaux garantis. Ces informations sont uniquement pédagogiques.</p>
     </section>
