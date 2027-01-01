@@ -22,7 +22,7 @@ function flatRange() {
   base[5] = candle(5, 100.8, 101, 100.6);
   base[14] = candle(14, 99.2, 99.4, 99);
   base[15] = candle(15, 99.2, 99.4, 99);
-  return [...base, ...Array.from({ length: 10 }, (_, i) => candle(i + 20))];
+  return [...Array.from({ length: 10 }, (_, i) => candle(i)), ...base, ...Array.from({ length: 10 }, (_, i) => candle(i + 30))];
 }
 
 test("un range horizontal sans cassure reste en observation", () => {
@@ -35,7 +35,7 @@ test("un range horizontal sans cassure reste en observation", () => {
 
 test("une clôture au-dessus de la borne haute est détectée comme cassure", () => {
   const candles = flatRange();
-  candles[29] = candle(29, 102, 103, 100);
+  candles[39] = candle(39, 102, 103, 100);
   const result = analyzeForex(candles);
   assert.equal(result.pattern, "Cassure haussière du range");
   assert.equal(result.state, "Cassure observée");
@@ -43,16 +43,16 @@ test("une clôture au-dessus de la borne haute est détectée comme cassure", ()
 
 test("un retour dans l'ancien range est affiché comme réintégration", () => {
   const candles = flatRange();
-  candles[28] = candle(28, 102, 103, 100);
-  candles[29] = candle(29, 100, 101, 99);
+  candles[38] = candle(38, 102, 103, 100);
+  candles[39] = candle(39, 100, 101, 99);
   const result = analyzeForex(candles);
   assert.equal(result.state, "Réintégration du range");
 });
 
 test("seul le franchissement de la borne opposée invalide la structure du range", () => {
   const candles = flatRange();
-  candles[28] = candle(28, 102, 103, 100);
-  candles[29] = candle(29, 98, 99, 97);
+  candles[38] = candle(38, 102, 103, 100);
+  candles[39] = candle(39, 98, 99, 97);
   const result = analyzeForex(candles);
   assert.equal(result.state, "Structure invalidée");
 });
