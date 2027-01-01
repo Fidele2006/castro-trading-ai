@@ -63,3 +63,46 @@ test("l'analyse Forex ne dépend d'aucun indicateur EMA, RSI ou MACD", () => {
   assert.equal("rsiValue" in result, false);
   assert.equal("macd" in result, false);
 });
+
+function patternSeries(pointsHigh, pointsLow, length = 80) {
+  const data = Array.from({ length }, (_, i) => candle(i, 104, 105, 103));
+  for (const [i, price] of pointsHigh) {
+    data[i-2] = candle(i-2, price-2, price-1.5, price-3);
+    data[i-1] = candle(i-1, price-1, price-0.5, price-2);
+    data[i] = candle(i, price-1, price, price-2);
+    data[i+1] = candle(i+1, price-1, price-0.5, price-2);
+    data[i+2] = candle(i+2, price-2, price-1.5, price-3);
+  }
+  for (const [i, price] of pointsLow) {
+    data[i-2] = candle(i-2, price+2, price+3, price+1.5);
+    data[i-1] = candle(i-1, price+1, price+2, price+0.5);
+    data[i] = candle(i, price+1, price+2, price);
+    data[i+1] = candle(i+1, price+1, price+2, price+0.5);
+    data[i+2] = candle(i+2, price+2, price+3, price+1.5);
+  }
+  return data;
+}
+
+test("détecte une figure épaules-tête-épaules", () => {
+  const data = patternSeries([[15,110],[32,115],[49,110]], [[23,100],[41,100]]);
+  const result = analyzeForex(data);
+  assert.equal(result.pattern, "Épaules-tête-épaules");
+});
+
+test("détecte une figure épaules-tête-épaules inversée", () => {
+  const data = patternSeries([[23,110],[41,110]], [[15,100],[32,95],[49,100]]);
+  const result = analyzeForex(data);
+  assert.equal(result.pattern, "Épaules-tête-épaules inversées");
+});
+
+test("détecte un double sommet", () => {
+  const data = patternSeries([[18,110],[42,110]], [[30,100]]);
+  const result = analyzeForex(data);
+  assert.equal(result.pattern, "Double sommet");
+});
+
+test("détecte un double creux", () => {
+  const data = patternSeries([[30,110]], [[18,100],[42,100]]);
+  const result = analyzeForex(data);
+  assert.equal(result.pattern, "Double creux");
+});
