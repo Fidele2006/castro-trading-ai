@@ -47,10 +47,52 @@ export type PatternCheck = {
   range: string;
   breakoutLevel: number | null;
   retestState: "NON OBSERVÉ" | "EN ATTENTE" | "EN COURS" | "RÉINTÉGRATION" | "CONFIRMÉ" | "INVALIDÉ";
+  trend: TrendReading;
 };
 
 function rangeHighSafe(candles: Candle[]): number {
   return Math.max(...candles.map(c => c.high));
+}
+
+export type TrendReading = {
+  direction: "haussière" | "baissière" | "neutre";
+  structure: string;
+  higherHighs: number;
+  higherLows: number;
+  lowerHighs: number;
+  lowerLows: number;
+  confidence: "faible" | "modérée" | "élevée";
+};
+
+export function detectTrend(candles: Candle[]): TrendReading {
+  const sample = candles.slice(-100);
+  const highs: number[] = [], lows: number[] = [];
+  for (let i = 2; i < sample.length - 2; i++) {
+    const c = sample[i];
+    if ([1, 2].every(n => c.high > sample[i - n].high && c.high >= sample[i + n].high)) highs.push(c.high);
+    if ([1, 2].every(n => c.low < sample[i - n].low && c.low <= sample[i + n].low)) lows.push(c.low);
+  }
+  const countMoves = (values: number[]) => {
+    const recent = values.slice(-4);
+    let rising = 0, falling = 0;
+    for (let i = 1; i < recent.length; i++) {
+      if (recent[i] > recent[i - 1]) rising++;
+      else if (recent[i] < recent[i - 1]) falling++;
+    }
+    return { rising, falling };
+  };
+  const h = countMoves(highs), l = countMoves(lows);
+  const higherHighs = h.rising, lowerHighs = h.falling;
+  const higherLows = l.rising, lowerLows = l.falling;
+  const bullish = higherHighs >= 2 && higherLows >= 2;
+  const bearish = lowerHighs >= 2 && lowerLows >= 2;
+  const direction = bullish && !bearish ? "haussière" : bearish && !bullish ? "baissière" : "neutre";
+  const structure = direction === "haussière" ? "Sommets et creux ascendants"
+    : direction === "baissière" ? "Sommets et creux descendants" : "Structure mixte ou latérale";
+  const evidence = direction === "neutre" ? Math.max(higherHighs, higherLows, lowerHighs, lowerLows)
+    : Math.min(direction === "haussière" ? higherHighs : lowerHighs, direction === "haussière" ? higherLows : lowerLows);
+  const confidence = evidence >= 3 ? "élevée" : evidence >= 2 ? "modérée" : "faible";
+  return { direction, structure, higherHighs, higherLows, lowerHighs, lowerLows, confidence };
 }
 
 export function calculate(candles: Candle[], interval: string): PatternCheck {
@@ -313,7 +355,7 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
   const resistance = Math.max(...recent.map(c => c.high));
   const range = (rangeHigh - rangeLow) / Math.max(last.close, 1e-12) <= 0.015 ? "Amplitude récente relativement resserrée" : "Amplitude récente plus étendue";
 
-  return { detected, direction, name: patternName, status, confirmations, price: last.close, emaValues, emaStructure, rsiValue, macd, macdSignal, support, resistance, range, breakoutLevel, retestState };
+  return { detected, direction, name: patternName, status, confirmations, price: last.close, emaValues, emaStructure, rsiValue, macd, macdSignal, support, resistance, range, breakoutLevel, retestState, trend: detectTrend(candles) };
 }
 
 export function fmt(value: number | null) {
