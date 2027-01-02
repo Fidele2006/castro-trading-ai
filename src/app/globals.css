@@ -87,3 +87,29 @@
 .technical-section{clear:both;min-width:0}
 @media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr);gap:16px}.chart-panel .market-chart-shell{height:380px;min-height:340px}.analysis{width:100%}}
 @media(max-width:600px){.chart-panel{padding:13px}.chart-panel .market-chart-shell{height:340px;min-height:320px}.chart-panel .market-chart{min-height:0}.chart-range-caption{left:7px;bottom:7px;max-width:calc(100% - 14px);gap:5px;padding:6px 7px}.technical-section{margin-top:16px}.technical-panel{padding:13px}.annotated-chart summary{width:100%;justify-content:center}}
+
+
+.trend-structure-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.trend-structure-grid span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border, #263247);
+  border-radius: 9px;
+  color: var(--muted, #94a3b8);
+  font-size: 12px;
+}
+.trend-structure-grid strong {
+  color: var(--foreground, #e2e8f0);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) {
+  .trend-structure-grid { grid-template-columns: 1fr; }
+}
