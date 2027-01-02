@@ -32,29 +32,37 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const payload = await response.json();
-    if (!Array.isArray(payload?.bars)) {
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      return NextResponse.json({ error: "Réponse illisible du fournisseur Forex." }, { status: 502 });
+    }
+    if (!payload || typeof payload !== "object" || !Array.isArray((payload as { bars?: unknown }).bars)) {
       return NextResponse.json({ error: "Format OHLC inattendu du fournisseur." }, { status: 502 });
     }
 
-    const bars = payload.bars
-      .filter((bar: any) => bar && bar.isOpen !== true)
-      .map((bar: any) => ({
-        time: Math.floor(new Date(bar.openTime).getTime() / 1000),
+    const bars = (payload as { bars: unknown[] }).bars
+      .filter((bar): bar is Record<string, unknown> =>
+        Boolean(bar) && typeof bar === "object" && (bar as Record<string, unknown>).isOpen !== true
+      )
+      .map((bar) => ({
+        time: Math.floor(new Date(String(bar.openTime)).getTime() / 1000),
         open: Number(bar.open),
         high: Number(bar.high),
         low: Number(bar.low),
         close: Number(bar.close),
         volume: Number(bar.tickVolume ?? bar.volume ?? 0),
       }))
-      .filter((bar: any) =>
+      .filter((bar) =>
         Number.isFinite(bar.time) &&
-        [bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) &&
-        bar.high >= bar.low &&
-        bar.high >= Math.max(bar.open, bar.close) &&
-        bar.low <= Math.min(bar.open, bar.close)
+        [bar.open, bar.high, bar.low, bar.close, bar.volume].every(Number.isFinite) &&
+        bar.volume >= 0 &&
+        bar.high >= Math.max(bar.open, bar.close, bar.low) &&
+        bar.low <= Math.min(bar.open, bar.close, bar.high)
       )
-      .sort((a: { time: number }, b: { time: number }) => a.time - b.time);
+      .sort((a, b) => a.time - b.time)
+      .filter((bar, index, all) => index === 0 || bar.time > all[index - 1].time);
 
     if (bars.length < 35) {
       return NextResponse.json(
