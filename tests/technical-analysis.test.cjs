@@ -98,3 +98,68 @@ test("les paramètres EMA restent propres à chaque timeframe", () => {
   assert.deepEqual(m5.emaValues.map((item) => item.period), [9, 20, 50, 100, 200]);
   assert.deepEqual(h4.emaValues.map((item) => item.period), [21, 55, 100, 200, 400]);
 });
+
+function impulseWithPause(kind, breakout = false) {
+  const candles = Array.from({ length: 40 }, (_, i) => candle(i, 100, 100.2, 99.8));
+  for (let i = 10; i < 25; i++) {
+    const close = 110 + (i - 10);
+    candles[i] = candle(i, close, close + 0.3, close - 0.3);
+  }
+  for (let j = 0; j < 14; j++) {
+    const i = 25 + j;
+    const upper = kind === "pennant" ? 124 - j * 0.22 : 124 - j * 0.18;
+    const lower = kind === "pennant" ? 118 + j * 0.22 : 121 - j * 0.18;
+    const close = (upper + lower) / 2;
+    candles[i] = candle(i, close, upper, lower);
+  }
+  if (breakout) candles[39] = candle(39, 126, 126.4, 124.8);
+  else candles[39] = candle(39, 121.5, 122, 121);
+  return candles;
+}
+
+test("une consolidation parallèle sans sortie ne valide pas un drapeau", () => {
+  const result = calculate(impulseWithPause("flag", false), "15m");
+  assert.equal(result.detected, false);
+});
+
+test("une sortie après une impulsion et un canal parallèle est classée drapeau haussier", () => {
+  const result = calculate(impulseWithPause("flag", true), "15m");
+  assert.equal(result.detected, true);
+  assert.equal(result.name, "Drapeau haussier");
+  assert.equal(result.direction, "haussière");
+});
+
+test("une sortie après une consolidation convergente est classée fanion haussier", () => {
+  const result = calculate(impulseWithPause("pennant", true), "15m");
+  assert.equal(result.detected, true);
+  assert.equal(result.name, "Fanion haussier");
+  assert.equal(result.direction, "haussière");
+});
+
+test("un retest suivi d'une réaction dans le sens de la cassure est confirmé", () => {
+  const candles = flatRange();
+  candles[28] = candle(28, 102, 103, 100);
+  candles[29] = { ...candle(29, 102, 102.5, 100.9), open: 101.2 };
+  const result = calculate(candles, "15m");
+  assert.equal(result.detected, true);
+  assert.equal(result.retestState, "CONFIRMÉ");
+  assert.equal(result.status, "VALIDÉE");
+});
+
+test("un range sans contacts suffisants ne doit pas être présenté comme cassé", () => {
+  const candles = Array.from({ length: 30 }, (_, i) => candle(i, 100 + (i % 2) * 0.05, 100.1, 99.9));
+  candles[29] = candle(29, 101, 101.2, 100.8);
+  const result = calculate(candles, "15m");
+  assert.equal(result.detected, false);
+  assert.equal(result.status, "EN ATTENTE");
+});
+
+test("une cassure haussière suivie d'une réintégration ne devient pas une confirmation", () => {
+  const candles = flatRange();
+  candles[28] = candle(28, 102, 103, 100);
+  candles[29] = candle(29, 100, 101, 99);
+  const result = calculate(candles, "15m");
+  assert.equal(result.detected, true);
+  assert.equal(result.retestState, "RÉINTÉGRATION");
+  assert.equal(result.status, "EN ATTENTE");
+});

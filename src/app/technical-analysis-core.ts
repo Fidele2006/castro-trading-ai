@@ -82,8 +82,8 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
   let chartPattern: { name: string; direction: "haussière" | "baissière"; level: number } | null = null;
   const similarityLimit = Math.max(atr * 0.6, last.close * 0.0015);
   const previousClose = candles.at(-2)?.close ?? last.close;
-  const recentCross = (level: number, side: "haussière" | "baissière") => {
-    const from = Math.max(1, candles.length - 12);
+  const recentCross = (level: number, side: "haussière" | "baissière", afterIndex = -1) => {
+    const from = Math.max(1, candles.length - 12, afterIndex + 1);
     for (let index = from; index < candles.length; index++) {
       const before = candles[index - 1].close;
       const after = candles[index].close;
@@ -102,7 +102,7 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
       const secondHigh = windowCandles[second].high;
       if (Math.abs(firstHigh - secondHigh) > similarityLimit) continue;
       const neckline = Math.min(...windowCandles.slice(first + 1, second).map(c => c.low));
-      const brokeNeckline = recentCross(neckline, "baissière") >= 0;
+      const brokeNeckline = recentCross(neckline, "baissière", windowStart + second) >= 0;
       if (brokeNeckline) { chartPattern = { name: "Double sommet", direction: "baissière", level: neckline }; break; }
     }
   }
@@ -117,7 +117,7 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
       const secondLow = windowCandles[second].low;
       if (Math.abs(firstLow - secondLow) > similarityLimit) continue;
       const neckline = Math.max(...windowCandles.slice(first + 1, second).map(c => c.high));
-      const brokeNeckline = recentCross(neckline, "haussière") >= 0;
+      const brokeNeckline = recentCross(neckline, "haussière", windowStart + second) >= 0;
       if (brokeNeckline) { chartPattern = { name: "Double creux", direction: "haussière", level: neckline }; break; }
     }
   }
@@ -131,7 +131,7 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
       const shouldersClose = Math.abs(lh - rh) <= Math.max(atr, last.close * 0.003);
       if (hh > Math.max(lh, rh) + atr * 0.5 && shouldersClose) {
         const neckline = (Math.min(...windowCandles.slice(left + 1, head).map(c => c.low)) + Math.min(...windowCandles.slice(head + 1, right).map(c => c.low))) / 2;
-        if (recentCross(neckline, "baissière") >= 0) chartPattern = { name: "Épaule-tête-épaule", direction: "baissière", level: neckline };
+        if (recentCross(neckline, "baissière", windowStart + right) >= 0) chartPattern = { name: "Épaule-tête-épaule", direction: "baissière", level: neckline };
       }
     }
   }
@@ -143,7 +143,7 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
       const shouldersClose = Math.abs(ll - rl) <= Math.max(atr, last.close * 0.003);
       if (hl < Math.min(ll, rl) - atr * 0.5 && shouldersClose) {
         const neckline = (Math.max(...windowCandles.slice(left + 1, head).map(c => c.high)) + Math.max(...windowCandles.slice(head + 1, right).map(c => c.high))) / 2;
-        if (recentCross(neckline, "haussière") >= 0) chartPattern = { name: "Épaule-tête-épaule inversée", direction: "haussière", level: neckline };
+        if (recentCross(neckline, "haussière", windowStart + right) >= 0) chartPattern = { name: "Épaule-tête-épaule inversée", direction: "haussière", level: neckline };
       }
     }
   }
@@ -158,11 +158,23 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
     const highSlope = slope(highs, "high"), lowSlope = slope(lows, "low");
     const highNow = windowCandles[highs[highs.length - 1]].high + highSlope * (windowCandles.length - 1 - highs[highs.length - 1]);
     const lowNow = windowCandles[lows[lows.length - 1]].low + lowSlope * (windowCandles.length - 1 - lows[lows.length - 1]);
-    const converging = highSlope < 0 && lowSlope > 0 && highNow > lowNow && highNow - lowNow < (rangeHighSafe(windowCandles) * 0.08);
-    if (converging && recentCross(highNow, "haussière") >= 0) chartPattern = { name: "Triangle symétrique · sortie haute", direction: "haussière", level: highNow };
-    else if (converging && recentCross(lowNow, "baissière") >= 0) chartPattern = { name: "Triangle symétrique · sortie basse", direction: "baissière", level: lowNow };
-    else if (Math.abs(highSlope) < atr * 0.015 && lowSlope > 0 && recentCross(highNow, "haussière") >= 0) chartPattern = { name: "Triangle ascendant", direction: "haussière", level: highNow };
-    else if (highSlope < 0 && Math.abs(lowSlope) < atr * 0.015 && recentCross(lowNow, "baissière") >= 0) chartPattern = { name: "Triangle descendant", direction: "baissière", level: lowNow };
+    const touchTolerance = Math.max(atr * 0.35, last.close * 0.001);
+    const boundaryTouches = (indices: number[], field: "high" | "low", slopeValue: number) => {
+      const anchor = indices[0], anchorPrice = windowCandles[anchor][field];
+      return indices.filter(index => Math.abs(windowCandles[index][field] - (anchorPrice + slopeValue * (index - anchor))) <= touchTolerance).length;
+    };
+    const highTouches = boundaryTouches(highs, "high", highSlope);
+    const lowTouches = boundaryTouches(lows, "low", lowSlope);
+    const latestPivot = windowStart + Math.max(highs[highs.length - 1], lows[lows.length - 1]);
+    const widthAtStart = windowCandles[highs[0]].high - windowCandles[lows[0]].low;
+    const converging = highSlope < 0 && lowSlope > 0 && highNow > lowNow
+      && highNow - lowNow < widthAtStart * 0.85 && highTouches >= 3 && lowTouches >= 3;
+    const ascending = Math.abs(highSlope) <= atr * 0.015 && lowSlope > 0 && highTouches >= 3 && lowTouches >= 3;
+    const descending = highSlope < 0 && Math.abs(lowSlope) <= atr * 0.015 && highTouches >= 3 && lowTouches >= 3;
+    if (converging && recentCross(highNow, "haussière", latestPivot) >= 0) chartPattern = { name: "Triangle symétrique · sortie haute", direction: "haussière", level: highNow };
+    else if (converging && recentCross(lowNow, "baissière", latestPivot) >= 0) chartPattern = { name: "Triangle symétrique · sortie basse", direction: "baissière", level: lowNow };
+    else if (ascending && recentCross(highNow, "haussière", latestPivot) >= 0) chartPattern = { name: "Triangle ascendant", direction: "haussière", level: highNow };
+    else if (descending && recentCross(lowNow, "baissière", latestPivot) >= 0) chartPattern = { name: "Triangle descendant", direction: "baissière", level: lowNow };
   }
 
   // Biseaux ascendants et descendants : deux bornes convergentes orientées dans le même sens.
@@ -184,9 +196,9 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
     const converging = widthNow > 0 && widthNow < recentWidth * 0.9 && widthNow < last.close * 0.08;
     const risingWedge = converging && highSlope > 0 && lowSlope > highSlope;
     const fallingWedge = converging && highSlope < 0 && lowSlope < 0 && highSlope < lowSlope;
-    if (risingWedge && recentCross(lowNow, "baissière") >= 0) {
+    if (risingWedge && recentCross(lowNow, "baissière", windowStart + Math.max(highLast, lowLast)) >= 0) {
       chartPattern = { name: "Biseau ascendant · cassure basse", direction: "baissière", level: lowNow };
-    } else if (fallingWedge && recentCross(highNow, "haussière") >= 0) {
+    } else if (fallingWedge && recentCross(highNow, "haussière", windowStart + Math.max(highLast, lowLast)) >= 0) {
       chartPattern = { name: "Biseau descendant · cassure haute", direction: "haussière", level: highNow };
     }
   }
@@ -200,11 +212,19 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
     const pauseLow = Math.min(...pause.map(c => c.low));
     const pauseRange = pauseHigh - pauseLow;
     const impulseSize = Math.abs(impulseMove);
-    const compactPause = impulseSize > atr * 3 && pauseRange < impulseSize * 0.65;
+    const pauseHighs = pause.map(c => c.high), pauseLows = pause.map(c => c.low);
+    const slopeOf = (values: number[]) => (values[values.length - 1] - values[0]) / Math.max(1, values.length - 1);
+    const upperSlope = slopeOf(pauseHighs), lowerSlope = slopeOf(pauseLows);
+    const parallelChannel = Math.abs(upperSlope - lowerSlope) <= atr * 0.025
+      && Math.abs(upperSlope) <= atr * 0.08 && Math.abs(lowerSlope) <= atr * 0.08;
+    const convergingPause = upperSlope < 0 && lowerSlope > 0
+      && pauseHighs.at(-1)! - pauseLows.at(-1)! < (pauseHighs[0] - pauseLows[0]) * 0.8;
+    const compactPause = impulseSize > atr * 3 && pauseRange < impulseSize * 0.65 && (parallelChannel || convergingPause);
+    const figureType = convergingPause ? "Fanion" : "Drapeau";
     const bullishFlag = impulseMove > 0 && last.close > pauseHigh && previousClose <= pauseHigh;
     const bearishFlag = impulseMove < 0 && last.close < pauseLow && previousClose >= pauseLow;
-    if (compactPause && bullishFlag) chartPattern = { name: "Drapeau / fanion haussier", direction: "haussière", level: pauseHigh };
-    else if (compactPause && bearishFlag) chartPattern = { name: "Drapeau / fanion baissier", direction: "baissière", level: pauseLow };
+    if (compactPause && bullishFlag) chartPattern = { name: figureType + " haussier", direction: "haussière", level: pauseHigh };
+    else if (compactPause && bearishFlag) chartPattern = { name: figureType + " baissier", direction: "baissière", level: pauseLow };
   }
 
   // Même méthode que le graphique : 20 bougies de consolidation puis 10 bougies d'observation.
