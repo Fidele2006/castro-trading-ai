@@ -204,35 +204,74 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
 
   useEffect(() => {
     let active = true;
+    let loading = false;
     setStatus("loading");
     setMessage("Chargement des bougies Binance…");
     const load = async () => {
+      if (loading) return;
+      loading = true;
+      const intervalValue = intervals[interval] ?? "15m";
+      const hosts = ["https://api.binance.com", "https://api1.binance.com", "https://api2.binance.com", "https://api3.binance.com"];
+      let lastError = "Fournisseurs de marché temporairement indisponibles.";
       try {
-        const response = await fetch(
-          `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${intervals[interval] ?? "15m"}&limit=200`
-        );
-        if (!response.ok) throw new Error("Données de marché indisponibles");
-        const rows = await response.json();
+        let rows: unknown = null;
+        for (const host of hosts) {
+          const controller = new AbortController();
+          const timeout = window.setTimeout(() => controller.abort(), 10000);
+          try {
+            const response = await fetch(
+              `${host}/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${intervalValue}&limit=200`,
+              { signal: controller.signal, cache: "no-store" }
+            );
+            if (!response.ok) {
+              lastError = response.status === 429
+                ? "Limite de requêtes atteinte. Nouvelle tentative au prochain rafraîchissement."
+                : `Source Binance indisponible (HTTP ${response.status}).`;
+              continue;
+            }
+            const payload: unknown = await response.json();
+            if (!Array.isArray(payload)) {
+              lastError = "Réponse de marché invalide : format OHLC inattendu.";
+              continue;
+            }
+            rows = payload;
+            break;
+          } catch (error) {
+            lastError = error instanceof Error && error.name === "AbortError"
+              ? "Délai de connexion dépassé. Vérifiez votre réseau."
+              : "Connexion au fournisseur de marché impossible.";
+          } finally {
+            window.clearTimeout(timeout);
+          }
+        }
+        if (!Array.isArray(rows)) throw new Error(lastError);
         const next: Candle[] = rows
-          .filter((row: (string | number)[]) => Number(row[6]) < Date.now())
+          .filter((row: unknown) => Array.isArray(row) && row.length >= 7 && Number(row[6]) < Date.now())
           .map((row: (string | number)[]) => ({
             time: Math.floor(Number(row[0]) / 1000) as UTCTimestamp,
-            open: Number(row[1]),
-            high: Number(row[2]),
-            low: Number(row[3]),
-            close: Number(row[4]),
-            volume: Number(row[5]),
-          }));
-        if (!active || next.length < 25) return;
+            open: Number(row[1]), high: Number(row[2]), low: Number(row[3]),
+            close: Number(row[4]), volume: Number(row[5]),
+          }))
+          .filter(c => Number.isFinite(c.time) &&
+            [c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) &&
+            c.high >= Math.max(c.open, c.close, c.low) &&
+            c.low <= Math.min(c.open, c.close, c.high))
+          .sort((a, b) => Number(a.time) - Number(b.time))
+          .filter((c, index, all) => index === 0 || Number(c.time) > Number(all[index - 1].time));
+        if (next.length < 35) throw new Error("Historique insuffisant : au moins 35 bougies valides sont nécessaires.");
+        if (!active) return;
         setCandles(next);
         setOverlay(analyseRange(next));
         setChartDrawing(detectChartDrawing(next));
         setStatus("ready");
+        setMessage("Données actualisées");
       } catch (error) {
         if (active) {
-          setMessage(error instanceof Error ? error.message : "Erreur de chargement");
+          setMessage(error instanceof Error ? error.message : "Erreur inconnue lors du chargement.");
           setStatus("error");
         }
+      } finally {
+        loading = false;
       }
     };
     void load();
