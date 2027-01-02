@@ -131,7 +131,7 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
       const shouldersClose = Math.abs(lh - rh) <= Math.max(atr, last.close * 0.003);
       if (hh > Math.max(lh, rh) + atr * 0.5 && shouldersClose) {
         const neckline = (Math.min(...windowCandles.slice(left + 1, head).map(c => c.low)) + Math.min(...windowCandles.slice(head + 1, right).map(c => c.low))) / 2;
-        if (recentCross(neckline, "baissière", windowStart + second) >= 0) chartPattern = { name: "Épaule-tête-épaule", direction: "baissière", level: neckline };
+        if (recentCross(neckline, "baissière", windowStart + right) >= 0) chartPattern = { name: "Épaule-tête-épaule", direction: "baissière", level: neckline };
       }
     }
   }
@@ -143,7 +143,7 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
       const shouldersClose = Math.abs(ll - rl) <= Math.max(atr, last.close * 0.003);
       if (hl < Math.min(ll, rl) - atr * 0.5 && shouldersClose) {
         const neckline = (Math.max(...windowCandles.slice(left + 1, head).map(c => c.high)) + Math.max(...windowCandles.slice(head + 1, right).map(c => c.high))) / 2;
-        if (recentCross(neckline, "haussière", windowStart + second) >= 0) chartPattern = { name: "Épaule-tête-épaule inversée", direction: "haussière", level: neckline };
+        if (recentCross(neckline, "haussière", windowStart + right) >= 0) chartPattern = { name: "Épaule-tête-épaule inversée", direction: "haussière", level: neckline };
       }
     }
   }
@@ -196,9 +196,9 @@ export function calculate(candles: Candle[], interval: string): PatternCheck {
     const converging = widthNow > 0 && widthNow < recentWidth * 0.9 && widthNow < last.close * 0.08;
     const risingWedge = converging && highSlope > 0 && lowSlope > highSlope;
     const fallingWedge = converging && highSlope < 0 && lowSlope < 0 && highSlope < lowSlope;
-    if (risingWedge && recentCross(lowNow, "baissière") >= 0) {
+    if (risingWedge && recentCross(lowNow, "baissière", windowStart + Math.max(highLast, lowLast)) >= 0) {
       chartPattern = { name: "Biseau ascendant · cassure basse", direction: "baissière", level: lowNow };
-    } else if (fallingWedge && recentCross(highNow, "haussière") >= 0) {
+    } else if (fallingWedge && recentCross(highNow, "haussière", windowStart + Math.max(highLast, lowLast)) >= 0) {
       chartPattern = { name: "Biseau descendant · cassure haute", direction: "haussière", level: highNow };
     }
   }
