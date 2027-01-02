@@ -167,15 +167,15 @@ test("une cassure haussière suivie d'une réintégration ne devient pas une con
 
 test("la détection de tendance distingue une structure ascendante", () => {
   const { detectTrend } = coreModule.exports;
-  const candles = [];
-  const highs = [101, 103, 105, 107, 109];
-  const lows = [98, 100, 102, 104, 106];
-  for (let i = 0; i < 5; i++) {
-    candles.push(candle(i * 5, (highs[i] + lows[i]) / 2, highs[i], lows[i]));
-    candles.push(candle(i * 5 + 1, highs[i] - 1, highs[i] - 0.5, lows[i] + 0.5));
-    candles.push(candle(i * 5 + 2, lows[i] + 1, highs[i] - 1, lows[i] + 0.8));
-    candles.push(candle(i * 5 + 3, (highs[i] + lows[i]) / 2, highs[i] - 1.5, lows[i] + 1));
-    candles.push(candle(i * 5 + 4, (highs[i] + lows[i]) / 2, highs[i] - 2, lows[i] + 2));
+  const candles = Array.from({ length: 25 }, (_, i) => candle(i, 100, 100.5, 99.5));
+  for (let k = 0; k < 5; k++) {
+    const index = 2 + k * 5;
+    const high = 101 + k * 2;
+    const low = 98 + k * 2;
+    for (let offset = -2; offset <= 2; offset++) {
+      if (offset === 0) candles[index] = candle(index, (high + low) / 2, high, low);
+      else candles[index + offset] = candle(index + offset, (high + low) / 2, high - 1, low + 1);
+    }
   }
   const result = detectTrend(candles);
   assert.equal(result.direction, "haussière");
