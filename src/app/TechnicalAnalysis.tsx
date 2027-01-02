@@ -42,6 +42,17 @@ export default function TechnicalAnalysis({ symbol, interval }: { symbol: string
       {error && <p className="technical-error"><AlertCircle size={16}/>{error}. Réessaie dans un instant.</p>}
       {result && <>
         <div className="technical-summary"><span className="muted">LECTURE DES CINQ EMA</span><b>{result.emaStructure}</b><p>{result.range}. Les cinq moyennes sont calculées séparément sur l’unité de temps sélectionnée.</p></div>
+        <div className="technical-summary">
+          <span className="muted">STRUCTURE DE TENDANCE · 100 DERNIÈRES BOUGIES</span>
+          <b>{result.trend.direction === "neutre" ? "Tendance neutre" : "Tendance " + result.trend.direction}</b>
+          <p>{result.trend.structure}. Confiance descriptive : {result.trend.confidence}. Cette lecture repose sur les pivots confirmés, pas sur une prédiction.</p>
+          <div className="trend-structure-grid">
+            <span>Sommets ascendants <strong>{result.trend.higherHighs}</strong></span>
+            <span>Creux ascendants <strong>{result.trend.higherLows}</strong></span>
+            <span>Sommets descendants <strong>{result.trend.lowerHighs}</strong></span>
+            <span>Creux descendants <strong>{result.trend.lowerLows}</strong></span>
+          </div>
+        </div>
         <div className={`pattern-validation pattern-${result.status.toLowerCase().replace(" ", "-")}`}>
           <div className="pattern-validation-head">
             <div><span className="muted">DÉTECTION DE FIGURE</span><b>{result.detected ? result.name : "Aucune figure / cassure confirmée"}</b></div>
