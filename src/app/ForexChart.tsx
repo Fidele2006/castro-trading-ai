@@ -96,10 +96,10 @@ export default function ForexChart({ symbol, interval }: { symbol: string; inter
           high: Number(bar.high),
           low: Number(bar.low),
           close: Number(bar.close),
-        })).filter(c => Number.isFinite(c.time) && [c.open, c.high, c.low, c.close].every(Number.isFinite)
+        })).filter((c: Candle) => Number.isFinite(c.time) && [c.open, c.high, c.low, c.close].every(Number.isFinite)
           && c.high >= Math.max(c.open, c.close, c.low) && c.low <= Math.min(c.open, c.close, c.high))
-          .sort((a, b) => Number(a.time) - Number(b.time))
-          .filter((c, i, all) => i === 0 || Number(c.time) > Number(all[i - 1].time));
+          .sort((a: Candle, b: Candle) => Number(a.time) - Number(b.time))
+          .filter((c: Candle, i: number, all: Candle[]) => i === 0 || Number(c.time) > Number(all[i - 1].time));
         if (next.length < 35) throw new Error("Historique insuffisant : au moins 35 bougies valides sont nécessaires.");
         if (!active) return;
         setCandles(next);
