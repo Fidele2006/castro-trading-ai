@@ -173,7 +173,7 @@ test("la détection de tendance distingue une structure ascendante", () => {
   for (let i = 0; i < 5; i++) {
     candles.push(candle(i * 5, (highs[i] + lows[i]) / 2, highs[i], lows[i]));
     candles.push(candle(i * 5 + 1, highs[i] - 1, highs[i] - 0.5, lows[i] + 0.5));
-    candles.push(candle(i * 5 + 2, lows[i] + 1, highs[i] - 1, lows[i]));
+    candles.push(candle(i * 5 + 2, lows[i] + 1, highs[i] - 1, lows[i] + 0.8));
     candles.push(candle(i * 5 + 3, (highs[i] + lows[i]) / 2, highs[i] - 1.5, lows[i] + 1));
     candles.push(candle(i * 5 + 4, (highs[i] + lows[i]) / 2, highs[i] - 2, lows[i] + 2));
   }
