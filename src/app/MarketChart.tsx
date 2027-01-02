@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { calculate } from "./technical-analysis-core";
 import {
   CandlestickSeries,
   createChart,
@@ -262,7 +263,11 @@ export default function MarketChart({ symbol, interval }: { symbol: string; inte
         if (!active) return;
         setCandles(next);
         setOverlay(analyseRange(next));
-        setChartDrawing(detectChartDrawing(next));
+        // N'affiche un tracé que si le moteur principal confirme exactement la même figure.
+        // Cela évite qu'un tracé isolé soit présenté comme une figure validée par l'analyse.
+        const patternResult = calculate(next, interval);
+        const drawing = detectChartDrawing(next);
+        setChartDrawing(patternResult.detected && drawing?.name === patternResult.name ? drawing : null);
         setStatus("ready");
         setMessage("Données actualisées");
       } catch (error) {
