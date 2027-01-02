@@ -163,3 +163,29 @@ test("une cassure haussière suivie d'une réintégration ne devient pas une con
   assert.equal(result.retestState, "RÉINTÉGRATION");
   assert.equal(result.status, "EN ATTENTE");
 });
+
+
+test("la détection de tendance distingue une structure ascendante", () => {
+  const { detectTrend } = coreModule.exports;
+  const candles = Array.from({ length: 25 }, (_, i) => candle(i, 100, 100.5, 99.5));
+  for (let k = 0; k < 5; k++) {
+    const index = 2 + k * 5;
+    const high = 101 + k * 2;
+    const low = 98 + k * 2;
+    for (let offset = -2; offset <= 2; offset++) {
+      if (offset === 0) candles[index] = candle(index, (high + low) / 2, high, low);
+      else candles[index + offset] = candle(index + offset, (high + low) / 2, high - 1, low + 1);
+    }
+  }
+  const result = detectTrend(candles);
+  assert.equal(result.direction, "haussière");
+  assert.ok(result.higherHighs >= 2);
+  assert.ok(result.higherLows >= 2);
+});
+
+test("la structure insuffisamment claire reste neutre", () => {
+  const { detectTrend } = coreModule.exports;
+  const candles = Array.from({ length: 40 }, (_, i) => candle(i, 100, 101, 99));
+  const result = detectTrend(candles);
+  assert.equal(result.direction, "neutre");
+});
